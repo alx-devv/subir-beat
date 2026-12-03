@@ -1183,19 +1183,23 @@ function probeName(q) {
   return /^(type|tipo)\s*(beat|bit|beats|bits)$/i.test(n) ? "" : n;
 }
 
+/** Versión de lo guardado en localStorage: si cambia el criterio de puntaje se sube, y se vuelve a medir. */
+const PROBE_CACHE_V = 2;
+
 /** Lo medido acá se guarda 14 días: probar dos veces el mismo nombre no gasta cuota. */
 function probeCached(name) {
   const c = store.get("probeCache") || {};
   const o = c[foldName(name)];
   const now = Math.floor(Date.now() / 1000);
-  return o && now - o.measured <= 14 * DAY ? o : null;
+  // El "v" descarta lo guardado por una versión anterior: si cambió el criterio, se vuelve a medir.
+  return o && o.v === PROBE_CACHE_V && now - o.measured <= 14 * DAY ? o : null;
 }
 
 function probeRemember(name, o) {
   const now = Math.floor(Date.now() / 1000);
   const c = store.get("probeCache") || {};
-  for (const k of Object.keys(c)) if (!c[k] || now - c[k].measured > 14 * DAY) delete c[k];
-  c[foldName(name)] = o;
+  for (const k of Object.keys(c)) if (!c[k] || c[k].v !== PROBE_CACHE_V || now - c[k].measured > 14 * DAY) delete c[k];
+  c[foldName(name)] = { ...o, v: PROBE_CACHE_V };
   store.set("probeCache", c);
 }
 

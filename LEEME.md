@@ -109,3 +109,7 @@ La conexión de YouTube en modo prueba vence a los 7 días: si la app avisa que 
 - Probar búsqueda distingue **"Saturado, pero paga"**: si el nicho tiene muchos videos por mes pero los que ya rankean sacan buenas vistas (5.000 o más de mediana), lo dice y sugiere entrar con un ángulo propio en vez de descartarlo.
 - La ficha suma **Muestra**: de cuántos videos de los últimos 90 días sale la mediana. Con dos o tres videos es ruido, no señal.
 - La mediana de vistas **no** es lo que vas a sacar: es lo que sacan los que ya están arriba. Sirve para saber cuánto paga el nicho, no cuánto te va a pagar a vos.
+
+## Versión 4.1.2
+
+- Lo medido por una versión anterior de la app se descarta solo: al actualizar, la primera prueba de cada nombre vuelve a medir para mostrar la etiqueta nueva. Cuesta una medición (unas 200 unidades) por nombre ya probado.

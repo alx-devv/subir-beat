@@ -1,3 +1,6 @@
+Versión 4.1.2
+- Las mediciones guardadas por una versión anterior se descartan solas: si cambió el criterio de puntaje, la app vuelve a medir en vez de mostrar la etiqueta vieja. Cuesta una medición por cada nombre que ya habías probado.
+
 Versión 4.1.1
 - Probar búsqueda distingue "Saturado, pero paga": cuando el nicho tiene muchos videos por mes pero los que rankean sacan buenas vistas, lo dice y sugiere entrar con un ángulo propio en vez de descartarlo.
 - La ficha muestra la muestra: de cuántos videos de los últimos 90 días sale la mediana de vistas.
