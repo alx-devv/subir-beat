@@ -127,3 +127,10 @@ La conexión de YouTube en modo prueba vence a los 7 días: si la app avisa que 
 - Si un artista es de México y Argentina, al filtrar por **México** aparece igual: el filtro busca entre todos sus países, no solo el primero.
 - El filtro de país ya no es una lista fija: se arma con los países que hay en el mapa, ordenados alfabéticamente, más "Todos".
 - Los artistas que ya tenías se migran solos al abrir la app: el país único anterior pasa a ser el primero de la lista. No hay que tocar nada a mano.
+
+## Versión 4.1.5: cuántas búsquedas quedan
+
+- Arriba del buscador, una tarjeta muestra las **mediciones que te quedan** y la barra azul con lo que resta de las 10.000 unidades diarias de YouTube. Si queda poco, la barra pasa a rojo.
+- Abajo dice **cuándo se renueva**: a medianoche de California (5 de la mañana entre diciembre y marzo, 4 entre marzo y noviembre), ya convertido a la hora de tu PC.
+- Cada medición gasta unas 202 unidades. La app lleva su propio conteo en `cuota.json` y lo reinicia sola al cambiar el día de California.
+- El conteo es de **esta app**: la cuota de 10.000 es del proyecto de Google, así que si la misma clave se usa en otra cosa, puede quedar menos de lo que dice la barra. Si YouTube responde que no hay cuota, la app lo marca al toque.

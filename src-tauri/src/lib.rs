@@ -1,5 +1,6 @@
 mod analysis;
 mod config;
+mod cuota;
 mod job;
 mod media;
 mod naming;
@@ -402,12 +403,14 @@ async fn artists_measure(app: AppHandle, ids: Vec<String>) -> Res<String> {
                     a.opp = Some(o.clone());
                 }
                 artists::save(&dir, &s).map_err(err)?;
+                cuota::gastar(&dir, now_secs(), cuota::COSTO_MEDICION);
                 let _ = app.emit("oportunidad", serde_json::json!({ "id": id, "opp": o }));
                 done += 1;
             }
             Err(e) => {
                 let m = format!("{e:#}");
                 if m.starts_with("CUOTA") {
+                    cuota::agotar(&dir, now_secs());
                     return Ok(format!("Medidos {done} de {}. {}", todo.len(), m.trim_start_matches("CUOTA: ")));
                 }
                 return Err(format!("{name}: {m}"));
@@ -429,7 +432,17 @@ async fn artist_opportunity(app: AppHandle, name: String) -> Res<artists::Opport
         return Ok(o);
     }
     let key = config::get_secret(config::SECRET_YT_KEY).ok_or("Falta la clave de búsqueda de YouTube en Ajustes")?;
-    let o = artists::measure(&key, name.trim(), now).await.map_err(|e| format!("{e:#}").trim_start_matches("CUOTA: ").to_string())?;
+    let o = match artists::measure(&key, name.trim(), now).await {
+        Ok(o) => o,
+        Err(e) => {
+            let m = format!("{e:#}");
+            if m.starts_with("CUOTA") {
+                cuota::agotar(&dir, now_secs());
+            }
+            return Err(m.trim_start_matches("CUOTA: ").to_string());
+        }
+    };
+    cuota::gastar(&dir, now_secs(), cuota::COSTO_MEDICION);
     if let Some(a) = found {
         let mut s = artists::load(&dir);
         if let Ok(x) = artists::find_mut(&mut s, &a.id) {
@@ -438,6 +451,12 @@ async fn artist_opportunity(app: AppHandle, name: String) -> Res<artists::Opport
         let _ = artists::save(&dir, &s);
     }
     Ok(o)
+}
+
+/// Cuánta cuota de búsquedas de YouTube queda hoy y cuándo se renueva.
+#[tauri::command]
+fn cuota_get(app: AppHandle) -> cuota::Estado {
+    cuota::estado(&data_dir(&app), now_secs())
 }
 
 #[derive(Serialize)]
@@ -656,7 +675,8 @@ pub fn run() {
             artist_fav,
             artists_sync,
             artists_measure,
-            artist_opportunity
+            artist_opportunity,
+            cuota_get
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar la app");

@@ -81,7 +81,7 @@ function show(view) {
   $("#mapBtn").classList.toggle("on", view === "mapa");
   $("#probeBtn").classList.toggle("on", view === "probar");
   if (view === "mapa") loadMap();
-  if (view === "probar") renderProbar();
+  if (view === "probar") { renderProbar(); loadCuota(); }
   if (view !== "trabajo") $$(".recent button").forEach((b) => b.classList.remove("on"));
   if (view === "ajustes") loadSettingsForm();
   if (view !== "nuevo") stopPreview();
@@ -1238,6 +1238,7 @@ async function measureIds(ids) {
   await loadMap();
   refreshSuggestions();
   updateMeasureBtn();
+  loadCuota();
 }
 
 /* ---------- probar búsqueda ---------- */
@@ -1354,6 +1355,7 @@ async function probeSearch() {
   }
   probeUI.measuring = false;
   renderProbar();
+  loadCuota();
 }
 
 /** Suma al mapa lo que se midió acá, con la medición ya hecha: no vuelve a gastar cuota. */
@@ -1386,6 +1388,48 @@ $("#probeQ").addEventListener("input", (e) => {
   $("#probeWhat").textContent = probeName(e.target.value) || "artista";
 });
 $("#probeForm").addEventListener("submit", (e) => { e.preventDefault(); probeSearch(); });
+
+/* ---------- cuota de búsquedas de YouTube ---------- */
+
+/** "mañana a las 05:00" o "el 4 de diciembre a las 05:00", en la hora de tu PC. */
+function formatoRenueva(ts) {
+  const d = new Date(ts * 1000);
+  const manana = new Date();
+  manana.setDate(manana.getDate() + 1);
+  const dia = d.toDateString() === manana.toDateString()
+    ? "mañana"
+    : `el ${d.toLocaleDateString("es-AR", { day: "numeric", month: "long" })}`;
+  const hora = d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
+  return `${dia} a las ${hora}`;
+}
+
+async function loadCuota() {
+  try {
+    state.cuota = await invoke("cuota_get");
+  } catch {
+    state.cuota = null;
+  }
+  renderCuota();
+}
+
+function renderCuota() {
+  const box = $("#cuotaBox");
+  const c = state.cuota;
+  if (!c) { box.hidden = true; return; }
+  box.hidden = false;
+  const pct = Math.max(0, Math.min(100, (c.restantes / c.total) * 100));
+  const fill = $("#cuotaFill");
+  fill.style.width = `${pct}%`;
+  fill.classList.toggle("poco", pct <= 15);
+  const cuando = formatoRenueva(c.renueva);
+  const med = c.mediciones;
+  $("#cuotaTexto").textContent = med > 0
+    ? `${med} ${med === 1 ? "medición" : "mediciones"} · ${c.restantes.toLocaleString("es-AR")} de ${c.total.toLocaleString("es-AR")} unidades`
+    : "Sin unidades hasta que se renueve";
+  $("#cuotaNota").textContent = med > 0
+    ? `Cada medición gasta unas ${c.costo} unidades. Se renueva ${cuando}. Cuenta lo que gastó esta app.`
+    : `Se renueva ${cuando}. Cada medición gasta unas ${c.costo} unidades.`;
+}
 
 /* ---------- artista de referencia: comparación y sugeridos ---------- */
 

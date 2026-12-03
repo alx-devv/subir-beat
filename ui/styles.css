@@ -425,3 +425,12 @@ details.map-extra summary { cursor: pointer; color: var(--ink-2); }
 .mrow-fav.on { color: #C9971B; }
 #mapFav.on { background: #FBF3DC; border-color: #E4C97A; color: #8A6410; }
 .btn.ghost.on { border-color: #E4C97A; color: #8A6410; }
+
+/* 4.1.5: cuota de búsquedas de YouTube */
+.cuota { margin-bottom: 14px; }
+.cuota-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.cuota-head .lbl { margin: 0; }
+.cuota-bar { height: 8px; border-radius: 999px; background: #E6E8EE; overflow: hidden; }
+.cuota-bar i { display: block; height: 100%; width: 100%; border-radius: 999px; background: var(--accent); transition: width .3s, background-color .3s; }
+.cuota-bar i.poco { background: var(--danger); }
+.cuota .help { margin: 8px 0 0; }
