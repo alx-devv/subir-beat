@@ -1,3 +1,7 @@
+Versión 4.1.1
+- Probar búsqueda distingue "Saturado, pero paga": cuando el nicho tiene muchos videos por mes pero los que rankean sacan buenas vistas, lo dice y sugiere entrar con un ángulo propio en vez de descartarlo.
+- La ficha muestra la muestra: de cuántos videos de los últimos 90 días sale la mediana de vistas.
+
 Versión 4.1.0
 - Barra lateral: "Probar búsqueda", arriba de Mapa de artistas. Medí un artista suelto sin medir todo el mapa: dice si es buena oportunidad, se puede o está saturado, con los números de YouTube.
 - Si te sirve, "Agregar a mi mapa" lo suma con la medición ya hecha (no vuelve a gastar cuota) y abre su ficha para completar país, grupo y BPM.

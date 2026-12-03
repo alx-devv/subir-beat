@@ -9,6 +9,9 @@ use std::time::Duration;
 
 const SEED: &str = include_str!("../seed/artistas.json");
 
+/// Desde estas vistas medianas, un nicho saturado igual conviene: paga.
+const PAGA: u64 = 5_000;
+
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(default)]
 pub struct Opportunity {
@@ -22,6 +25,8 @@ pub struct Opportunity {
     pub big_share: f32,
     pub demand: bool,
     pub median_views: u64,
+    /// Cuántos videos entran en la mediana: una muestra chica es ruido.
+    pub samples: u32,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -304,6 +309,7 @@ pub async fn measure(api_key: &str, artist: &str, now: u64) -> Result<Opportunit
         }
     }
     views_recent.sort_unstable();
+    let samples = views_recent.len() as u32;
     let median_views = views_recent.get(views_recent.len() / 2).copied().unwrap_or(0);
 
     let mut big = 0usize;
@@ -324,22 +330,31 @@ pub async fn measure(api_key: &str, artist: &str, now: u64) -> Result<Opportunit
     }
     let demand = suggested(&http, artist).await || median_views >= 500;
 
-    Ok(score(demand, recent30, big, channel_ids.len(), median_views, now))
+    Ok(score(demand, recent30, big, channel_ids.len(), median_views, samples, now))
 }
 
-pub fn score(demand: bool, recent30: u32, big: usize, top: usize, median_views: u64, now: u64) -> Opportunity {
+pub fn score(demand: bool, recent30: u32, big: usize, top: usize, median_views: u64, samples: u32, now: u64) -> Opportunity {
     let big_share = if top == 0 { 0.0 } else { big as f32 / top as f32 };
     let recent_txt = if recent30 >= 100 { "más de 100".to_string() } else { recent30.to_string() };
     let (level, label, why) = if !demand && recent30 < 10 {
         (1, "Sin demanda", "Casi nadie lo busca todavía: no aparece en el autocompletado y los videos recientes tienen pocas vistas.".to_string())
     } else if big_share >= 0.6 || recent30 >= 100 {
-        (1, "Saturado", format!("En el último mes subieron {recent_txt} videos y {big} de los {top} primeros son canales de más de 50 mil suscriptores."))
+        let grandes = if big > 0 {
+            format!(", y {big} de los {top} primeros son canales de más de 50 mil")
+        } else {
+            String::new()
+        };
+        if median_views >= PAGA {
+            (1, "Saturado, pero paga", format!("Se busca y los que rankean sacan unas {median_views} vistas de mediana, pero en el último mes subieron {recent_txt} videos{grandes}: entrá con un ángulo propio."))
+        } else {
+            (1, "Saturado", format!("En el último mes subieron {recent_txt} videos{grandes}."))
+        }
     } else if demand && recent30 <= 40 && big_share <= 0.3 {
         (3, "Buena oportunidad", format!("Se busca, en el último mes subieron {recent_txt} videos y los recientes llegan a unas {median_views} vistas."))
     } else {
         (2, "Se puede", format!("Hay demanda, pero en el último mes subieron {recent_txt} videos. Combinalo con otro artista."))
     };
-    Opportunity { level, label: label.into(), why, measured: now, recent30, big_share, demand, median_views }
+    Opportunity { level, label: label.into(), why, measured: now, recent30, big_share, demand, median_views, samples }
 }
 
 /// Segundos desde 1970 a "AAAA-MM-DDTHH:MM:SSZ" (UTC), sin depender de otra librería.
@@ -390,10 +405,21 @@ mod tests {
     }
     #[test]
     fn puntaje() {
-        assert_eq!(score(true, 18, 1, 10, 2000, 0).level, 3);
-        assert_eq!(score(true, 140, 2, 10, 2000, 0).level, 1);
-        assert_eq!(score(true, 60, 4, 10, 500, 0).level, 2);
-        assert_eq!(score(false, 3, 0, 10, 20, 0).level, 1);
+        assert_eq!(score(true, 18, 1, 10, 2000, 5, 0).level, 3);
+        assert_eq!(score(true, 140, 2, 10, 2000, 5, 0).level, 1);
+        assert_eq!(score(true, 60, 4, 10, 500, 5, 0).level, 2);
+        assert_eq!(score(false, 3, 0, 10, 20, 5, 0).level, 1);
+    }
+    #[test]
+    fn saturado_que_paga() {
+        let o = score(true, 140, 0, 10, 12_000, 8, 0);
+        assert_eq!(o.level, 1);
+        assert_eq!(o.label, "Saturado, pero paga");
+        assert!(o.why.contains("12000"));
+        assert_eq!(o.samples, 8);
+        let p = score(true, 140, 0, 10, 900, 8, 0);
+        assert_eq!(p.label, "Saturado");
+        assert!(!p.why.contains("se busca"), "{}", p.why);
     }
     #[test]
     fn cruce_de_pedidos() {

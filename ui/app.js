@@ -1231,6 +1231,7 @@ function renderProbar() {
     ["Videos del último mes", o.recent30 >= 100 ? "más de 100" : String(o.recent30)],
     ["Canales grandes", `${big}% de los primeros`],
     ["Vistas medianas", o.median_views ? o.median_views.toLocaleString("es-AR") : "—"],
+    ["Muestra", o.samples ? `${o.samples} ${o.samples === 1 ? "video" : "videos"} de los últimos 90 días` : "—"],
     ["Medido", new Date(o.measured * 1000).toLocaleDateString("es-AR", { day: "numeric", month: "long" })],
     ["En el mapa", inMap ? "Sí" : "No"],
   ]);

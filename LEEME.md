@@ -103,3 +103,9 @@ La conexión de YouTube en modo prueba vence a los 7 días: si la app avisa que 
 - **Agregar a mi mapa** suma el artista con esa medición ya hecha (no vuelve a medir) y abre su ficha para completar país, grupo y BPM.
 - En el mapa, el botón **×** de cada fila quita al artista de un clic; el aviso trae **Deshacer** y el artista queda en Descartados.
 - **Medir oportunidad** mide solo lo que tenés filtrado en pantalla y saltea lo medido en los últimos 14 días. El botón muestra cuántos va a medir.
+
+## Versión 4.1.1
+
+- Probar búsqueda distingue **"Saturado, pero paga"**: si el nicho tiene muchos videos por mes pero los que ya rankean sacan buenas vistas (5.000 o más de mediana), lo dice y sugiere entrar con un ángulo propio en vez de descartarlo.
+- La ficha suma **Muestra**: de cuántos videos de los últimos 90 días sale la mediana. Con dos o tres videos es ruido, no señal.
+- La mediana de vistas **no** es lo que vas a sacar: es lo que sacan los que ya están arriba. Sirve para saber cuánto paga el nicho, no cuánto te va a pagar a vos.
