@@ -353,6 +353,17 @@ fn artist_restore(app: AppHandle, id: String) -> Res<artists::Store> {
     Ok(s)
 }
 
+/// Marca o desmarca un artista como favorito.
+#[tauri::command]
+fn artist_fav(app: AppHandle, id: String, fav: bool) -> Res<artists::Store> {
+    let dir = data_dir(&app);
+    let mut s = artists::load(&dir);
+    let a = artists::find_mut(&mut s, &id).map_err(err)?;
+    a.fav = fav;
+    artists::save(&dir, &s).map_err(err)?;
+    Ok(s)
+}
+
 /// Lee los pedidos de Notion y los cruza con el mapa.
 #[tauri::command]
 async fn artists_sync(app: AppHandle) -> Res<artists::Store> {
@@ -642,6 +653,7 @@ pub fn run() {
             artist_save,
             artist_remove,
             artist_restore,
+            artist_fav,
             artists_sync,
             artists_measure,
             artist_opportunity

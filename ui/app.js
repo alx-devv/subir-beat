@@ -917,7 +917,7 @@ $("#updInstall").addEventListener("click", async () => {
 
 const GROUPS = [["rnb", "R&B y urbano"], ["rap", "Rap"], ["trap", "Trap"], ["otro", "Otros"]];
 const COUNTRY = { MX: "México", US: "EE. UU.", otro: "Otro" };
-const mapUI = { country: "", groups: new Set(), q: "", editing: null };
+const mapUI = { country: "", groups: new Set(), q: "", editing: null, fav: false };
 const DAY = 86400;
 
 function barsEl(o) {
@@ -941,7 +941,8 @@ function renderMap() {
   const m = state.map;
   if (!m) return;
   const synced = m.synced ? new Date(m.synced * 1000).toLocaleDateString("es-AR", { day: "numeric", month: "long" }) : null;
-  $("#mapSub").textContent = `${m.artists.length} artistas` + (synced ? ` · ${m.total_requests} pedidos leídos el ${synced}` : " · todavía sin leer los pedidos de Notion");
+  const favs = m.artists.filter((a) => a.fav).length;
+  $("#mapSub").textContent = `${m.artists.length} artistas` + (favs ? ` · ${favs} en favoritos` : "") + (synced ? ` · ${m.total_requests} pedidos leídos el ${synced}` : " · todavía sin leer los pedidos de Notion");
 
   // Lo que te piden
   const asks = [...m.artists].filter((a) => a.requests > 0).sort((a, b) => b.requests - a.requests).slice(0, 4);
@@ -975,17 +976,25 @@ function renderMap() {
     }
   }
   $$("#mapGroups .chip").forEach((c) => c.classList.toggle("on", mapUI.groups.has(c.dataset.g)));
+  const favBtn = $("#mapFav");
+  favBtn.classList.toggle("on", mapUI.fav);
+  favBtn.setAttribute("aria-pressed", String(mapUI.fav));
 
   // Tabla
   const list = visibleArtists();
   const t = $("#mapTable");
   t.innerHTML = "";
   const head = el("div", "mrow mhead");
-  for (const h of ["Artista", "Estilo", "Vibe e instrumentos", "BPM", "Nivel", "Oportunidad", ""]) head.append(el("span", null, h));
+  for (const h of ["Artista", "Estilo", "Vibe e instrumentos", "BPM", "Nivel", "Oportunidad", "", ""]) head.append(el("span", null, h));
   t.append(head);
   if (mapUI.editing === "") t.append(editor(null));
   for (const a of list) t.append(mapUI.editing === a.id ? editor(a) : row(a));
-  if (!list.length) t.append(el("p", "empty-row", "No hay artistas con esos filtros."));
+  if (!list.length) {
+    const vacio = mapUI.fav && !m.artists.some((a) => a.fav)
+      ? "Todavía no marcaste favoritos: tocá la ☆ de una fila."
+      : "No hay artistas con esos filtros.";
+    t.append(el("p", "empty-row", vacio));
+  }
   updateMeasureBtn(list);
 
   // Pedidos sin artista del mapa
@@ -1019,12 +1028,12 @@ function renderMap() {
   }
 }
 
-/** Orden: más pedidos, mejor oportunidad, R&B primero, menos famosos antes. */
+/** Orden: favoritos, más pedidos, mejor oportunidad, R&B primero, menos famosos antes. */
 function rankArtists(a, b) {
   const lv = (x) => (x.opp ? x.opp.level : 1.5);
   const big = (x) => (/grande/i.test(x.level) ? 1 : 0);
   const g = (x) => ({ rnb: 0, rap: 1, trap: 2 }[x.group] ?? 3);
-  return (b.requests - a.requests) || (lv(b) - lv(a)) || (big(a) - big(b)) || (g(a) - g(b)) || a.name.localeCompare(b.name);
+  return (Number(!!b.fav) - Number(!!a.fav)) || (b.requests - a.requests) || (lv(b) - lv(a)) || (big(a) - big(b)) || (g(a) - g(b)) || a.name.localeCompare(b.name);
 }
 
 /** Los artistas que se ven ahora, con el país, el grupo y el texto del buscador. */
@@ -1033,6 +1042,7 @@ function visibleArtists() {
   if (!m) return [];
   const q = mapUI.q.trim().toLowerCase();
   return m.artists
+    .filter((a) => !mapUI.fav || a.fav)
     .filter((a) => !mapUI.country || a.country === mapUI.country)
     .filter((a) => !mapUI.groups.size || mapUI.groups.has(a.group))
     .filter((a) => !q || [a.name, ...a.aliases, a.style, a.vibe, a.city].join(" ").toLowerCase().includes(q))
@@ -1067,14 +1077,33 @@ function row(a) {
   const open = () => { mapUI.editing = a.id; renderMap(); };
   r.addEventListener("click", open);
   r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+  const star = el("button", `mrow-fav${a.fav ? " on" : ""}`, a.fav ? "★" : "☆");
+  star.type = "button";
+  star.title = a.fav ? `Sacar a ${a.name} de favoritos` : `Marcar a ${a.name} como favorito`;
+  star.setAttribute("aria-label", star.title);
+  star.setAttribute("aria-pressed", String(!!a.fav));
+  star.addEventListener("keydown", (e) => e.stopPropagation());
+  star.addEventListener("click", (e) => { e.stopPropagation(); toggleFav(a); });
   const x = el("button", "mrow-x", "×");
   x.type = "button";
   x.title = `Quitar a ${a.name} del mapa`;
   x.setAttribute("aria-label", `Quitar a ${a.name} del mapa`);
   x.addEventListener("keydown", (e) => e.stopPropagation());
   x.addEventListener("click", (e) => { e.stopPropagation(); removeArtist(a); });
-  r.append(x);
+  r.append(star, x);
   return r;
+}
+
+/** Marca o desmarca un favorito sin abrir la ficha. */
+async function toggleFav(a) {
+  const fav = !a.fav;
+  try {
+    state.map = await invoke("artist_fav", { id: a.id, fav });
+  } catch (e) { toast(String(e)); return; }
+  renderMap();
+  refreshSuggestions();
+  toast(fav ? `${a.name} está en favoritos` : `${a.name} salió de favoritos`);
+  if (state.view === "probar") renderProbar();
 }
 
 /** Saca un artista del mapa de un clic, con deshacer en el aviso. */
@@ -1111,6 +1140,12 @@ function editor(a) {
   const grid = el("div", "mgrid");
   grid.append(field("Nombre", name), field("También aparece como", aliases), field("País", country), field("Ciudad", city), field("Grupo", group), field("Estilo", style), field("Vibe e instrumentos", vibe), field("BPM desde", bmin), field("BPM hasta", bmax), field("Nivel", level));
   f.append(grid);
+  const fav = document.createElement("input");
+  fav.type = "checkbox";
+  fav.checked = !!a.fav;
+  const favRow = el("label", "check");
+  favRow.append(fav, el("span", null, "Favorito: sale primero en el mapa"));
+  f.append(favRow);
   if (a.opp) f.append(el("p", "help", `${a.opp.label}: ${a.opp.why} (medido el ${new Date(a.opp.measured * 1000).toLocaleDateString("es-AR")})`));
   const act = el("div", "medit-actions");
   const btn = (t, cls, fn) => { const b = el("button", `btn small ${cls}`, t); b.type = "button"; b.addEventListener("click", fn); return b; };
@@ -1122,7 +1157,7 @@ function editor(a) {
   act.append(btn("Cancelar", "ghost", () => { mapUI.editing = null; renderMap(); }));
   act.append(btn("Guardar", "accent", async () => {
     const num = (x) => parseInt(x.value, 10) || 0;
-    const artist = { ...a, name: name.value, aliases: aliases.value.split(",").map((x) => x.trim()).filter(Boolean), country: country.value, city: city.value.trim(), group: group.value, style: style.value.trim(), vibe: vibe.value.trim(), bpm_min: num(bmin), bpm_max: num(bmax) || num(bmin), level: level.value };
+    const artist = { ...a, name: name.value, aliases: aliases.value.split(",").map((x) => x.trim()).filter(Boolean), country: country.value, city: city.value.trim(), group: group.value, style: style.value.trim(), vibe: vibe.value.trim(), bpm_min: num(bmin), bpm_max: num(bmax) || num(bmin), level: level.value, fav: fav.checked };
     try {
       state.map = await invoke("artist_save", { artist });
       mapUI.editing = null; renderMap(); refreshSuggestions();
@@ -1135,6 +1170,7 @@ function editor(a) {
 }
 
 $$("#mapCountry button").forEach((b) => b.addEventListener("click", () => { mapUI.country = b.dataset.c; renderMap(); }));
+$("#mapFav").addEventListener("click", () => { mapUI.fav = !mapUI.fav; renderMap(); });
 $("#mapSearch").addEventListener("input", (e) => { mapUI.q = e.target.value; renderMap(); });
 $("#mapAdd").addEventListener("click", () => { mapUI.editing = ""; renderMap(); });
 $("#mapSync").addEventListener("click", async () => {
@@ -1247,6 +1283,10 @@ function renderProbar() {
     b.type = "button";
     b.addEventListener("click", () => { mapUI.editing = inMap.id; show("mapa"); });
     act.append(b);
+    const f = el("button", `btn ghost small${inMap.fav ? " on" : ""}`, inMap.fav ? "★ En favoritos" : "☆ Marcar favorito");
+    f.type = "button";
+    f.addEventListener("click", () => toggleFav(inMap));
+    act.append(f);
   } else {
     const b = el("button", "btn accent small", "Agregar a mi mapa");
     b.type = "button";
@@ -1288,7 +1328,7 @@ async function addFromProbe() {
   if (!o) return;
   const artist = {
     id: "", name: probeUI.name, aliases: [], country: "otro", city: "", group: "rnb",
-    style: "", vibe: "", bpm_min: 0, bpm_max: 0, level: "A confirmar",
+    style: "", vibe: "", bpm_min: 0, bpm_max: 0, level: "A confirmar", fav: true,
     requests: 0, requests_mx: 0, requests_us: 0, new: false, opp: o,
   };
   try {

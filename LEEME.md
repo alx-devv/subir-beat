@@ -113,3 +113,10 @@ La conexión de YouTube en modo prueba vence a los 7 días: si la app avisa que 
 ## Versión 4.1.2
 
 - Lo medido por una versión anterior de la app se descarta solo: al actualizar, la primera prueba de cada nombre vuelve a medir para mostrar la etiqueta nueva. Cuesta una medición (unas 200 unidades) por nombre ya probado.
+
+## Versión 4.1.3: favoritos
+
+- En el mapa, la **☆** de cada fila marca al artista como favorito: los favoritos salen primero y el subtítulo cuenta cuántos tenés.
+- El chip **★ Favoritos** filtra la lista para ver solo los marcados, combinable con país, grupo y la búsqueda.
+- Lo que agregás desde **Probar búsqueda** entra ya como favorito, y la ficha del artista tiene la casilla **Favorito** para cambiarlo.
+- Los favoritos se guardan con el mapa, así que sobreviven a la lectura de Notion y a las actualizaciones.

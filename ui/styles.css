@@ -348,7 +348,7 @@ body.dragging .dropveil { opacity: 1; }
 #mapGroups .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .map-search { margin-left: auto; width: 200px; }
 .map-table { padding: 0; overflow: hidden; }
-.mrow { display: grid; grid-template-columns: 1.5fr 1.2fr 1.5fr .6fr .8fr .7fr 26px; gap: 12px; align-items: center; width: 100%; padding: 10px 16px; border: 0; border-top: 0.5px solid var(--line); background: none; text-align: left; font: inherit; color: var(--ink); }
+.mrow { display: grid; grid-template-columns: 1.5fr 1.2fr 1.5fr .6fr .8fr .7fr 24px 26px; gap: 12px; align-items: center; width: 100%; padding: 10px 16px; border: 0; border-top: 0.5px solid var(--line); background: none; text-align: left; font: inherit; color: var(--ink); }
 .mrow:not(.mhead) { cursor: pointer; }
 .mrow:not(.mhead):hover { background: #FBFAF8; }
 .mhead { border-top: 0; font-size: 11px; color: var(--muted); }
@@ -418,3 +418,10 @@ details.map-extra summary { cursor: pointer; color: var(--ink-2); }
 .probe-actions { display: flex; gap: 8px; margin-top: 14px; }
 .probe-wait { margin: 0; color: var(--ink-2); }
 .probe-err { margin: 0; color: var(--danger); }
+
+/* 4.1.3: favoritos */
+.mrow-fav { width: 24px; height: 24px; border: 0; border-radius: 7px; background: none; color: #C4C1BA; font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
+.mrow-fav:hover, .mrow-fav:focus-visible { background: #F1EFEC; color: #C9971B; }
+.mrow-fav.on { color: #C9971B; }
+#mapFav.on { background: #FBF3DC; border-color: #E4C97A; color: #8A6410; }
+.btn.ghost.on { border-color: #E4C97A; color: #8A6410; }

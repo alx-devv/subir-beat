@@ -1,3 +1,9 @@
+Versión 4.1.3
+- Favoritos en el mapa de artistas: la ☆ de cada fila marca al artista y sale primero en la lista, con un contador en el subtítulo.
+- El chip ★ Favoritos filtra para ver solo los marcados.
+- Lo que agregás desde Probar búsqueda entra ya como favorito, y ahí mismo podés marcarlo o desmarcarlo.
+- La ficha del artista también tiene la casilla Favorito.
+
 Versión 4.1.2
 - Las mediciones guardadas por una versión anterior se descartan solas: si cambió el criterio de puntaje, la app vuelve a medir en vez de mostrar la etiqueta vieja. Cuesta una medición por cada nombre que ya habías probado.
 

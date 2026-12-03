@@ -51,6 +51,8 @@ pub struct Artist {
     pub requests_us: u32,
     /// Lo sumó la lectura de Notion o está sin revisar.
     pub new: bool,
+    /// Lo marcó Alex como favorito: sale primero en el mapa y se puede filtrar.
+    pub fav: bool,
     pub opp: Option<Opportunity>,
 }
 
