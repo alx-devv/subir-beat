@@ -1292,7 +1292,14 @@ async function addFromProbe() {
   refreshSuggestions();
   const added = findArtist(probeUI.name);
   toast(`${probeUI.name} está en el mapa`);
-  if (added) mapUI.editing = added.id;
+  if (added) {
+    mapUI.editing = added.id;
+    // Se limpian los filtros para que el recién agregado se vea y su ficha quede abierta.
+    mapUI.country = "";
+    mapUI.groups.clear();
+    mapUI.q = "";
+    $("#mapSearch").value = "";
+  }
   show("mapa");
 }
 
