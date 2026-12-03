@@ -43,12 +43,19 @@ const state = {
 /* ---------- utilidades ---------- */
 
 let toastTimer;
-function toast(msg) {
+/** Aviso abajo de todo. Con `action` queda un botón al lado para deshacer. */
+function toast(msg, action) {
   const t = $("#toast");
   t.textContent = msg;
+  if (action) {
+    const b = el("button", "toast-act", action.label);
+    b.type = "button";
+    b.addEventListener("click", () => { t.classList.remove("show"); action.fn(); });
+    t.append(b);
+  }
   t.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove("show"), 2400);
+  toastTimer = setTimeout(() => t.classList.remove("show"), action ? 6000 : 2400);
 }
 const baseName = (p) => p.split(/[\\/]/).pop();
 const ext = (p) => (p.split(".").pop() || "").toLowerCase();
@@ -62,15 +69,19 @@ const fmtTime = (s) => { s = Math.round(s || 0); return `${Math.floor(s / 60)}:$
 const fmtMB = (b) => `${(b / 1048576).toFixed(1).replace(".", ",")} MB`;
 const keyShort = (k) => (k || "").split("/")[0].trim();
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+/** Minúsculas y sin acentos, para comparar nombres de artistas. */
+const foldName = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 
 /* ---------- vistas ---------- */
 
 function show(view) {
   state.view = view;
-  for (const v of ["nuevo", "trabajo", "ajustes", "mapa"]) $(`#view-${v}`).hidden = v !== view;
+  for (const v of ["nuevo", "trabajo", "ajustes", "mapa", "probar"]) $(`#view-${v}`).hidden = v !== view;
   $("#settingsBtn").classList.toggle("on", view === "ajustes");
   $("#mapBtn").classList.toggle("on", view === "mapa");
+  $("#probeBtn").classList.toggle("on", view === "probar");
   if (view === "mapa") loadMap();
+  if (view === "probar") renderProbar();
   if (view !== "trabajo") $$(".recent button").forEach((b) => b.classList.remove("on"));
   if (view === "ajustes") loadSettingsForm();
   if (view !== "nuevo") stopPreview();
@@ -923,6 +934,7 @@ async function loadMap() {
 }
 
 $("#mapBtn").addEventListener("click", () => show("mapa"));
+$("#probeBtn").addEventListener("click", () => show("probar"));
 $("#sugMap").addEventListener("click", () => show("mapa"));
 
 function renderMap() {
@@ -965,20 +977,16 @@ function renderMap() {
   $$("#mapGroups .chip").forEach((c) => c.classList.toggle("on", mapUI.groups.has(c.dataset.g)));
 
   // Tabla
-  const q = mapUI.q.trim().toLowerCase();
-  const list = m.artists
-    .filter((a) => !mapUI.country || a.country === mapUI.country)
-    .filter((a) => !mapUI.groups.size || mapUI.groups.has(a.group))
-    .filter((a) => !q || [a.name, ...a.aliases, a.style, a.vibe, a.city].join(" ").toLowerCase().includes(q))
-    .sort(rankArtists);
+  const list = visibleArtists();
   const t = $("#mapTable");
   t.innerHTML = "";
   const head = el("div", "mrow mhead");
-  for (const h of ["Artista", "Estilo", "Vibe e instrumentos", "BPM", "Nivel", "Oportunidad"]) head.append(el("span", null, h));
+  for (const h of ["Artista", "Estilo", "Vibe e instrumentos", "BPM", "Nivel", "Oportunidad", ""]) head.append(el("span", null, h));
   t.append(head);
   if (mapUI.editing === "") t.append(editor(null));
   for (const a of list) t.append(mapUI.editing === a.id ? editor(a) : row(a));
   if (!list.length) t.append(el("p", "empty-row", "No hay artistas con esos filtros."));
+  updateMeasureBtn(list);
 
   // Pedidos sin artista del mapa
   const un = $("#mapUnmatched");
@@ -1019,9 +1027,36 @@ function rankArtists(a, b) {
   return (b.requests - a.requests) || (lv(b) - lv(a)) || (big(a) - big(b)) || (g(a) - g(b)) || a.name.localeCompare(b.name);
 }
 
+/** Los artistas que se ven ahora, con el país, el grupo y el texto del buscador. */
+function visibleArtists() {
+  const m = state.map;
+  if (!m) return [];
+  const q = mapUI.q.trim().toLowerCase();
+  return m.artists
+    .filter((a) => !mapUI.country || a.country === mapUI.country)
+    .filter((a) => !mapUI.groups.size || mapUI.groups.has(a.group))
+    .filter((a) => !q || [a.name, ...a.aliases, a.style, a.vibe, a.city].join(" ").toLowerCase().includes(q))
+    .sort(rankArtists);
+}
+
+/** De la lista, los que no tienen medición de menos de 14 días. */
+function pendingMeasure(list) {
+  const now = Math.floor(Date.now() / 1000);
+  return list.filter((a) => !a.opp || now - a.opp.measured > 14 * DAY);
+}
+
+/** El botón dice cuántos va a medir: si sube mucho, conviene achicar los filtros. */
+function updateMeasureBtn(list) {
+  const b = $("#mapMeasure");
+  if (!b || b.disabled) return;
+  const n = pendingMeasure(list || visibleArtists()).length;
+  b.textContent = n ? `Medir oportunidad (${n})` : "Medir oportunidad";
+}
+
 function row(a) {
-  const r = el("button", "mrow");
-  r.type = "button";
+  const r = el("div", "mrow");
+  r.tabIndex = 0;
+  r.setAttribute("role", "button");
   const n = el("span", "n");
   n.append(el("b", null, a.name));
   if (a.requests) n.append(el("span", "req", String(a.requests)));
@@ -1029,8 +1064,36 @@ function row(a) {
   n.append(el("small", null, [COUNTRY[a.country] || "", a.city].filter(Boolean).join(" · ")));
   const bpm = a.bpm_min ? (a.bpm_max && a.bpm_max !== a.bpm_min ? `${a.bpm_min}–${a.bpm_max}` : String(a.bpm_min)) : "—";
   r.append(n, el("span", "muted", a.style || "—"), el("span", "muted", a.vibe || "—"), el("span", "muted", bpm), el("span", "muted", a.level || "—"), barsEl(a.opp));
-  r.addEventListener("click", () => { mapUI.editing = a.id; renderMap(); });
+  const open = () => { mapUI.editing = a.id; renderMap(); };
+  r.addEventListener("click", open);
+  r.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+  const x = el("button", "mrow-x", "×");
+  x.type = "button";
+  x.title = `Quitar a ${a.name} del mapa`;
+  x.setAttribute("aria-label", `Quitar a ${a.name} del mapa`);
+  x.addEventListener("keydown", (e) => e.stopPropagation());
+  x.addEventListener("click", (e) => { e.stopPropagation(); removeArtist(a); });
+  r.append(x);
   return r;
+}
+
+/** Saca un artista del mapa de un clic, con deshacer en el aviso. */
+async function removeArtist(a) {
+  try {
+    state.map = await invoke("artist_remove", { id: a.id });
+  } catch (e) { toast(String(e)); return; }
+  if (mapUI.editing === a.id) mapUI.editing = null;
+  renderMap();
+  refreshSuggestions();
+  toast(`${a.name} quedó en Descartados`, {
+    label: "Deshacer",
+    fn: async () => {
+      try { state.map = await invoke("artist_restore", { id: a.id }); } catch (e) { toast(String(e)); return; }
+      renderMap();
+      refreshSuggestions();
+      toast(`${a.name} volvió al mapa`);
+    },
+  });
 }
 
 function editor(a) {
@@ -1052,11 +1115,7 @@ function editor(a) {
   const act = el("div", "medit-actions");
   const btn = (t, cls, fn) => { const b = el("button", `btn small ${cls}`, t); b.type = "button"; b.addEventListener("click", fn); return b; };
   if (!isNew) {
-    act.append(btn("Quitar del mapa", "ghost danger", async () => {
-      state.map = await invoke("artist_remove", { id: a.id });
-      mapUI.editing = null; renderMap(); refreshSuggestions();
-      toast(`${a.name} quedó en Descartados`);
-    }));
+    act.append(btn("Quitar del mapa", "ghost danger", () => { mapUI.editing = null; removeArtist(a); }));
     act.append(btn("Medir ahora", "ghost", () => measureIds([a.id])));
   }
   act.append(el("span", "grow"));
@@ -1088,7 +1147,15 @@ $("#mapSync").addEventListener("click", async () => {
   } catch (e) { toast(String(e)); }
   b.disabled = false; b.textContent = "Leer pedidos de Notion";
 });
-$("#mapMeasure").addEventListener("click", () => measureIds([]));
+/** Mide solo los artistas que se ven con los filtros actuales, salteando los medidos hace menos de 14 días. */
+async function measureFiltered() {
+  const list = visibleArtists();
+  if (!list.length) { toast("No hay artistas con esos filtros"); return; }
+  const ids = pendingMeasure(list).map((a) => a.id);
+  if (!ids.length) { toast("Los artistas filtrados ya están medidos"); return; }
+  await measureIds(ids);
+}
+$("#mapMeasure").addEventListener("click", () => measureFiltered());
 
 async function measureIds(ids) {
   const b = $("#mapMeasure");
@@ -1097,19 +1164,150 @@ async function measureIds(ids) {
     const msg = await invoke("artists_measure", { ids });
     toast(msg);
   } catch (e) { toast(String(e)); }
-  b.disabled = false; b.textContent = "Medir oportunidad";
+  b.disabled = false;
   await loadMap();
   refreshSuggestions();
+  updateMeasureBtn();
 }
+
+/* ---------- probar búsqueda ---------- */
+
+const probeUI = { name: "", result: null, error: "", measuring: false };
+
+/** "NSQK type beat" → "NSQK": se acepta el nombre solo o con el "type beat" pegado. */
+function probeName(q) {
+  const n = String(q || "")
+    .replace(/\s+(type|tipo)\s*(beat|bit|beats|bits)\s*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return /^(type|tipo)\s*(beat|bit|beats|bits)$/i.test(n) ? "" : n;
+}
+
+/** Lo medido acá se guarda 14 días: probar dos veces el mismo nombre no gasta cuota. */
+function probeCached(name) {
+  const c = store.get("probeCache") || {};
+  const o = c[foldName(name)];
+  const now = Math.floor(Date.now() / 1000);
+  return o && now - o.measured <= 14 * DAY ? o : null;
+}
+
+function probeRemember(name, o) {
+  const now = Math.floor(Date.now() / 1000);
+  const c = store.get("probeCache") || {};
+  for (const k of Object.keys(c)) if (!c[k] || now - c[k].measured > 14 * DAY) delete c[k];
+  c[foldName(name)] = o;
+  store.set("probeCache", c);
+}
+
+function renderProbar() {
+  const box = $("#probeResult");
+  const go = $("#probeGo");
+  box.innerHTML = "";
+  if (probeUI.measuring) {
+    box.hidden = false;
+    box.append(el("p", "probe-wait", `Midiendo "${probeUI.name} type beat" en YouTube…`));
+    go.disabled = true;
+    go.textContent = "Midiendo…";
+    return;
+  }
+  go.disabled = false;
+  go.textContent = "Probar";
+  if (probeUI.error) {
+    box.hidden = false;
+    box.append(el("p", "probe-err", probeUI.error));
+    return;
+  }
+  const o = probeUI.result;
+  if (!o) { box.hidden = true; return; }
+  box.hidden = false;
+  const inMap = findArtist(probeUI.name);
+  const lvl = el("p", "probe-lvl");
+  lvl.append(barsEl(o), el("span", null, ` ${o.label}`));
+  box.append(el("h2", "probe-name", probeUI.name), lvl, el("p", "probe-why", o.why));
+
+  const big = Math.round((o.big_share || 0) * 100);
+  const meta = el("dl", "meta probe-meta");
+  metaRows(meta, [
+    ["Videos del último mes", o.recent30 >= 100 ? "más de 100" : String(o.recent30)],
+    ["Canales grandes", `${big}% de los primeros`],
+    ["Vistas medianas", o.median_views ? o.median_views.toLocaleString("es-AR") : "—"],
+    ["Medido", new Date(o.measured * 1000).toLocaleDateString("es-AR", { day: "numeric", month: "long" })],
+    ["En el mapa", inMap ? "Sí" : "No"],
+  ]);
+  box.append(meta);
+
+  const act = el("div", "probe-actions");
+  if (inMap) {
+    const b = el("button", "btn ghost small", "Ver en el mapa");
+    b.type = "button";
+    b.addEventListener("click", () => { mapUI.editing = inMap.id; show("mapa"); });
+    act.append(b);
+  } else {
+    const b = el("button", "btn accent small", "Agregar a mi mapa");
+    b.type = "button";
+    b.addEventListener("click", addFromProbe);
+    act.append(b);
+  }
+  box.append(act);
+}
+
+async function probeSearch() {
+  const name = probeName($("#probeQ").value);
+  if (!name) { $("#probeQ").focus(); return; }
+  probeUI.name = name;
+  probeUI.error = "";
+  const cached = probeCached(name);
+  if (cached) {
+    probeUI.result = cached;
+    probeUI.measuring = false;
+    renderProbar();
+    return;
+  }
+  probeUI.result = null;
+  probeUI.measuring = true;
+  renderProbar();
+  try {
+    const o = await invoke("artist_opportunity", { name });
+    probeRemember(name, o);
+    probeUI.result = o;
+  } catch (e) {
+    probeUI.error = String(e);
+  }
+  probeUI.measuring = false;
+  renderProbar();
+}
+
+/** Suma al mapa lo que se midió acá, con la medición ya hecha: no vuelve a gastar cuota. */
+async function addFromProbe() {
+  const o = probeUI.result;
+  if (!o) return;
+  const artist = {
+    id: "", name: probeUI.name, aliases: [], country: "otro", city: "", group: "rnb",
+    style: "", vibe: "", bpm_min: 0, bpm_max: 0, level: "A confirmar",
+    requests: 0, requests_mx: 0, requests_us: 0, new: false, opp: o,
+  };
+  try {
+    state.map = await invoke("artist_save", { artist });
+  } catch (e) { toast(String(e)); return; }
+  refreshSuggestions();
+  const added = findArtist(probeUI.name);
+  toast(`${probeUI.name} está en el mapa`);
+  if (added) mapUI.editing = added.id;
+  show("mapa");
+}
+
+$("#probeQ").addEventListener("input", (e) => {
+  $("#probeWhat").textContent = probeName(e.target.value) || "artista";
+});
+$("#probeForm").addEventListener("submit", (e) => { e.preventDefault(); probeSearch(); });
 
 /* ---------- artista de referencia: comparación y sugeridos ---------- */
 
 const GENRE_GROUP = { "R&B": "rnb", Soul: "rnb", Newjazz: "rnb", POP: "rnb", "Reggaetón": "rnb", Afro: "rnb", "Hip-Hop": "rap", Trap: "trap", Plugg: "trap", Y2K: "trap" };
 
 function findArtist(name) {
-  const f = (x) => x.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-  const n = f(name);
-  return state.map?.artists.find((a) => f(a.name) === n || a.aliases.some((x) => f(x) === n));
+  const n = foldName(name);
+  return state.map?.artists.find((a) => foldName(a.name) === n || a.aliases.some((x) => foldName(x) === n));
 }
 
 function renderArtistPop() {

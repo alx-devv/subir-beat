@@ -95,3 +95,11 @@ La conexión de YouTube en modo prueba vence a los 7 días: si la app avisa que 
 
 - **Notion:** creá una integración interna en https://www.notion.so/profile/integrations, copiá su clave y pegala en Ajustes → Mapa de artistas. Después, en la base "Contactos de la landing", menú ⋯ → Conexiones → agregá la integración. Sin ese paso Notion no deja leer la base.
 - **Búsqueda de YouTube:** usa una clave de API de un proyecto de Google aparte (no el de la subida de videos), con la YouTube Data API v3 habilitada. Cada artista medido gasta unas 200 unidades de las 10.000 diarias; las mediciones se guardan 14 días.
+
+## Versión 4.1: probar búsqueda
+
+- **Probar búsqueda** (barra lateral, arriba de Mapa de artistas): escribís un artista, por ejemplo `NSQK` (también acepta `NSQK type beat`), y la app mide "NSQK type beat" en YouTube. Devuelve si es buena oportunidad, se puede o está saturado, con los videos del último mes, el porcentaje de canales grandes y las vistas medianas.
+- Cada prueba gasta unas 200 unidades de las 10.000 diarias. El resultado se guarda 14 días: probar el mismo nombre otra vez no gasta cuota.
+- **Agregar a mi mapa** suma el artista con esa medición ya hecha (no vuelve a medir) y abre su ficha para completar país, grupo y BPM.
+- En el mapa, el botón **×** de cada fila quita al artista de un clic; el aviso trae **Deshacer** y el artista queda en Descartados.
+- **Medir oportunidad** mide solo lo que tenés filtrado en pantalla y saltea lo medido en los últimos 14 días. El botón muestra cuántos va a medir.

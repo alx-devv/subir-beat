@@ -14,6 +14,7 @@
     <button class="new" id="newBtn" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Nuevo beat</button>
     <p class="side-label" id="recentLabel" hidden>Sin terminar</p>
     <ul class="recent" id="recent"></ul>
+    <button class="side-link" id="probeBtn" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="M10.1 10.1l3.7 3.7"/></svg>Probar búsqueda</button>
     <button class="side-link side-map" id="mapBtn" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.8 3.8l4-1.6 4.4 1.6 4-1.6v10l-4 1.6-4.4-1.6-4 1.6zM5.8 2.2v10M10.2 3.8v10"/></svg>Mapa de artistas</button>
     <button class="side-link" id="settingsBtn" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/></svg>Ajustes</button>
   </aside>
@@ -221,6 +222,31 @@
 
       <section class="card map-extra" id="mapUnmatched" hidden></section>
       <details class="card map-extra" id="mapDiscarded" hidden><summary></summary><div class="disc-list"></div></details>
+    </div>
+  </main>
+
+  <!-- PROBAR BÚSQUEDA: medir un artista suelto sin tocar el resto del mapa -->
+  <main class="view wide" id="view-probar" hidden>
+    <div class="col probe">
+      <header class="head">
+        <h1 class="title">Probar búsqueda</h1>
+        <p class="sub">Medí un artista suelto y decidí si vale la pena sumarlo al mapa.</p>
+      </header>
+
+      <form class="card probe-form" id="probeForm" autocomplete="off">
+        <div class="field">
+          <label for="probeQ">Artista</label>
+          <div class="probe-row">
+            <input id="probeQ" placeholder="NSQK" spellcheck="false" maxlength="80" aria-describedby="probeHelp">
+            <button type="submit" class="btn accent" id="probeGo">Probar</button>
+          </div>
+          <p class="help" id="probeHelp">Se mide "<span id="probeWhat">artista</span> type beat" en YouTube: gasta unas 200 unidades de las 10.000 diarias y el resultado se guarda 14 días.</p>
+        </div>
+      </form>
+
+      <section class="card probe-result" id="probeResult" hidden></section>
+
+      <p class="map-legend"><span class="bars b3"><i></i><i></i><i></i></span>Buena oportunidad<span class="bars b2"><i></i><i></i><i></i></span>Se puede<span class="bars b1"><i></i><i></i><i></i></span>Saturado o sin demanda<span class="bars b0"><i></i><i></i><i></i></span>Sin medir</p>
     </div>
   </main>
 

@@ -1,3 +1,9 @@
+Versión 4.1.0
+- Barra lateral: "Probar búsqueda", arriba de Mapa de artistas. Medí un artista suelto sin medir todo el mapa: dice si es buena oportunidad, se puede o está saturado, con los números de YouTube.
+- Si te sirve, "Agregar a mi mapa" lo suma con la medición ya hecha (no vuelve a gastar cuota) y abre su ficha para completar país, grupo y BPM.
+- Quitar artistas de un clic: botón × en cada fila del mapa, con "Deshacer" en el aviso. Siguen yendo a Descartados.
+- "Medir oportunidad" mide solo los artistas filtrados en pantalla y saltea los medidos hace menos de 14 días. El botón muestra cuántos va a medir.
+
 Versión 4.0.3
 - "Guardar miniatura" debajo de la miniatura de la búsqueda (con foto o con video) y debajo de la miniatura de YouTube al terminar: guarda la imagen de 1280×720 con las franjas negras.
 

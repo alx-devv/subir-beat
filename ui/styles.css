@@ -348,8 +348,9 @@ body.dragging .dropveil { opacity: 1; }
 #mapGroups .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .map-search { margin-left: auto; width: 200px; }
 .map-table { padding: 0; overflow: hidden; }
-.mrow { display: grid; grid-template-columns: 1.5fr 1.2fr 1.5fr .6fr .8fr .7fr; gap: 12px; align-items: center; width: 100%; padding: 10px 16px; border: 0; border-top: 0.5px solid var(--line); background: none; text-align: left; font: inherit; color: var(--ink); }
-button.mrow:hover { background: #FBFAF8; }
+.mrow { display: grid; grid-template-columns: 1.5fr 1.2fr 1.5fr .6fr .8fr .7fr 26px; gap: 12px; align-items: center; width: 100%; padding: 10px 16px; border: 0; border-top: 0.5px solid var(--line); background: none; text-align: left; font: inherit; color: var(--ink); }
+.mrow:not(.mhead) { cursor: pointer; }
+.mrow:not(.mhead):hover { background: #FBFAF8; }
 .mhead { border-top: 0; font-size: 11px; color: var(--muted); }
 .mrow .n { min-width: 0; }
 .mrow .n b { font-weight: 500; }
@@ -399,3 +400,21 @@ details.map-extra summary { cursor: pointer; color: var(--ink-2); }
 .yt-thumb-col { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
 
 .save-thumb { margin-top: 6px; display: inline-block; }
+
+/* 4.1: quitar del mapa de un clic */
+.mrow-x { width: 24px; height: 24px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+.mrow-x:hover, .mrow-x:focus-visible { background: #F1EFEC; color: var(--danger); }
+.toast-act { margin-left: 10px; border: 0; padding: 0; background: none; color: #fff; font: inherit; text-decoration: underline; cursor: pointer; }
+
+/* 4.1: probar búsqueda */
+.probe { max-width: 760px; }
+.probe-form { margin-bottom: 14px; }
+.probe-row { display: flex; gap: 8px; align-items: center; }
+.probe-row input { flex: 1; }
+.probe-result h2 { margin: 0; font-size: 17px; font-weight: 600; }
+.probe-lvl { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; color: var(--ink-2); font-size: 12.5px; }
+.probe-why { margin: 12px 0 14px; color: var(--ink-2); line-height: 1.5; }
+.probe-meta { margin: 0; }
+.probe-actions { display: flex; gap: 8px; margin-top: 14px; }
+.probe-wait { margin: 0; color: var(--ink-2); }
+.probe-err { margin: 0; color: var(--danger); }
