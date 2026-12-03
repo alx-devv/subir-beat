@@ -1,3 +1,8 @@
+Versión 4.1.4
+- Cada artista puede tener varios países: en la ficha se escriben separados por coma ("México, Argentina") y quedan como combinación.
+- El filtro de país se arma solo con los países que hay en el mapa, así aparecen Argentina, Colombia, Chile y los que agregues. Al filtrar por México también salen los artistas que además son de otro país.
+- Los artistas que ya tenías se migran solos: el país único de la versión anterior pasa a ser el primero de la lista.
+
 Versión 4.1.3
 - Favoritos en el mapa de artistas: la ☆ de cada fila marca al artista y sale primero en la lista, con un contador en el subtítulo.
 - El chip ★ Favoritos filtra para ver solo los marcados.

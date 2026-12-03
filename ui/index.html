@@ -208,12 +208,7 @@
 
       <div class="map-bar">
         <button type="button" class="chip" id="mapFav" aria-pressed="false" title="Mostrar solo los favoritos">★ Favoritos</button>
-        <div class="seg" role="radiogroup" aria-label="País" id="mapCountry">
-          <button type="button" role="radio" data-c="">Todos</button>
-          <button type="button" role="radio" data-c="MX">México</button>
-          <button type="button" role="radio" data-c="US">EE. UU.</button>
-          <button type="button" role="radio" data-c="otro">Otros</button>
-        </div>
+        <div class="chips" id="mapCountry" role="group" aria-label="País"></div>
         <div class="chips" id="mapGroups"></div>
         <input class="map-search" id="mapSearch" type="search" placeholder="Buscar artista" aria-label="Buscar artista">
       </div>

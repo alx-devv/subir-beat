@@ -35,8 +35,8 @@ pub struct Artist {
     pub id: String,
     pub name: String,
     pub aliases: Vec<String>,
-    /// MX | US | otro
-    pub country: String,
+    /// Países donde pega: MX, US, AR… Con más de uno queda como combinación.
+    pub countries: Vec<String>,
     pub city: String,
     /// rnb | rap | trap | otro
     pub group: String,
@@ -81,15 +81,32 @@ fn path(data_dir: &Path) -> PathBuf {
 }
 
 pub fn load(data_dir: &Path) -> Store {
-    if let Some(s) = std::fs::read_to_string(path(data_dir)).ok().and_then(|t| serde_json::from_str(&t).ok()) {
+    if let Some(s) = std::fs::read_to_string(path(data_dir)).ok().and_then(|t| load_text(&t)) {
         return s;
     }
-    #[derive(Deserialize)]
-    struct Seed {
-        artists: Vec<Artist>,
+    load_text(SEED).expect("mapa inicial inválido")
+}
+
+/// Lee el mapa y migra el "country" de una sola palabra de las versiones anteriores a "countries".
+fn load_text(text: &str) -> Option<Store> {
+    let mut v: Value = serde_json::from_str(text).ok()?;
+    for key in ["artists", "discarded"] {
+        let Some(arr) = v.get_mut(key).and_then(|a| a.as_array_mut()) else { continue };
+        for a in arr.iter_mut() {
+            let Some(o) = a.as_object_mut() else { continue };
+            let ya = o.get("countries").and_then(|c| c.as_array()).map(|c| !c.is_empty()).unwrap_or(false);
+            if !ya {
+                if let Some(c) = o.get("country").and_then(|c| c.as_str()).map(|c| c.to_string()) {
+                    if !c.is_empty() {
+                        o.insert("countries".into(), json!([c]));
+                    }
+                }
+            }
+            // El campo viejo ya no existe en el struct.
+            o.remove("country");
+        }
     }
-    let seed: Seed = serde_json::from_str(SEED).expect("mapa inicial inválido");
-    Store { artists: seed.artists, ..Default::default() }
+    serde_json::from_value(v).ok()
 }
 
 pub fn save(data_dir: &Path, s: &Store) -> Result<()> {
@@ -422,6 +439,17 @@ mod tests {
         let p = score(true, 140, 0, 10, 900, 8, 0);
         assert_eq!(p.label, "Saturado");
         assert!(!p.why.contains("se busca"), "{}", p.why);
+    }
+    #[test]
+    fn migra_el_pais_viejo() {
+        let s = load_text(r#"{"artists":[{"id":"x","name":"X","country":"MX"}]}"#).unwrap();
+        assert_eq!(s.artists[0].countries, vec!["MX".to_string()]);
+        let s2 = load_text(r#"{"artists":[{"id":"y","name":"Y","country":"MX","countries":["AR","MX"]}]}"#).unwrap();
+        assert_eq!(s2.artists[0].countries, vec!["AR".to_string(), "MX".to_string()]);
+        let s3 = load_text(r#"{"discarded":[{"id":"z","name":"Z","country":"US"}],"artists":[]}"#).unwrap();
+        assert_eq!(s3.discarded[0].countries, vec!["US".to_string()]);
+        let s4 = load_text(r#"{"artists":[{"id":"w","name":"W"}]}"#).unwrap();
+        assert!(s4.artists[0].countries.is_empty());
     }
     #[test]
     fn cruce_de_pedidos() {

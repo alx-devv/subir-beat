@@ -120,3 +120,10 @@ La conexión de YouTube en modo prueba vence a los 7 días: si la app avisa que 
 - El chip **★ Favoritos** filtra la lista para ver solo los marcados, combinable con país, grupo y la búsqueda.
 - Lo que agregás desde **Probar búsqueda** entra ya como favorito, y la ficha del artista tiene la casilla **Favorito** para cambiarlo.
 - Los favoritos se guardan con el mapa, así que sobreviven a la lectura de Notion y a las actualizaciones.
+
+## Versión 4.1.4: varios países por artista
+
+- En la ficha del artista el campo **Países** acepta varios separados por coma: `México, Argentina`. Se puede escribir el nombre o el código (`MX`, `AR`), y lo que no conoce lo guarda tal cual.
+- Si un artista es de México y Argentina, al filtrar por **México** aparece igual: el filtro busca entre todos sus países, no solo el primero.
+- El filtro de país ya no es una lista fija: se arma con los países que hay en el mapa, ordenados alfabéticamente, más "Todos".
+- Los artistas que ya tenías se migran solos al abrir la app: el país único anterior pasa a ser el primero de la lista. No hay que tocar nada a mano.

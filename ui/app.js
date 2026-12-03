@@ -916,7 +916,28 @@ $("#updInstall").addEventListener("click", async () => {
 /* ---------- mapa de artistas ---------- */
 
 const GROUPS = [["rnb", "R&B y urbano"], ["rap", "Rap"], ["trap", "Trap"], ["otro", "Otros"]];
-const COUNTRY = { MX: "México", US: "EE. UU.", otro: "Otro" };
+const PAIS = { MX: "México", US: "EE. UU.", AR: "Argentina", CO: "Colombia", CL: "Chile", PE: "Perú", ES: "España", PR: "Puerto Rico", DO: "Rep. Dominicana", VE: "Venezuela", otro: "Otro" };
+/** Cómo se escribe cada país en la ficha: "México, Argentina" → ["MX", "AR"]. */
+const PAIS_ALIAS = {
+  mexico: "MX", mx: "MX", "ee uu": "US", eeuu: "US", eu: "US", "estados unidos": "US", us: "US", usa: "US",
+  argentina: "AR", ar: "AR", colombia: "CO", co: "CO", chile: "CL", cl: "CL", peru: "PE", pe: "PE",
+  espana: "ES", es: "ES", "puerto rico": "PR", pr: "PR", "rep dominicana": "DO", "republica dominicana": "DO",
+  do: "DO", venezuela: "VE", ve: "VE", otro: "otro", otros: "otro",
+};
+
+const paisesTexto = (list) => (list || []).map((c) => PAIS[c] || c).join(", ");
+
+function parsePaises(text) {
+  const out = [];
+  for (const raw of String(text || "").split(/[,;/]/)) {
+    const t = raw.trim();
+    if (!t) continue;
+    const code = PAIS_ALIAS[foldName(t).replace(/\./g, "").replace(/\s+/g, " ")] || t;
+    if (!out.some((c) => foldName(c) === foldName(code))) out.push(code);
+  }
+  return out;
+}
+
 const mapUI = { country: "", groups: new Set(), q: "", editing: null, fav: false };
 const DAY = 86400;
 
@@ -963,8 +984,22 @@ function renderMap() {
     box.append(grid);
   }
 
-  // Filtros
-  $$("#mapCountry button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.c === mapUI.country)));
+  // Filtros: los países que hay en el mapa, con "Todos" adelante
+  const paises = [];
+  for (const a of m.artists) for (const c of a.countries || []) if (!paises.includes(c)) paises.push(c);
+  paises.sort((x, y) => (PAIS[x] || x).localeCompare(PAIS[y] || y, "es"));
+  if (mapUI.country && !paises.includes(mapUI.country)) mapUI.country = "";
+  const cbox = $("#mapCountry");
+  cbox.innerHTML = "";
+  for (const [code, label] of [["", "Todos"], ...paises.map((c) => [c, PAIS[c] || c])]) {
+    const b = el("button", "chip", label);
+    b.type = "button";
+    b.dataset.c = code;
+    b.classList.toggle("on", mapUI.country === code);
+    b.setAttribute("aria-pressed", String(mapUI.country === code));
+    b.addEventListener("click", () => { mapUI.country = mapUI.country === code ? "" : code; renderMap(); });
+    cbox.append(b);
+  }
   const gbox = $("#mapGroups");
   if (!gbox.children.length) {
     for (const [g, label] of GROUPS) {
@@ -1005,7 +1040,7 @@ function renderMap() {
     un.append(el("p", "lbl", `Pedidos que no nombran a nadie del mapa (${m.unmatched.length})`));
     for (const r of m.unmatched) {
       const li = el("div", "unm");
-      li.append(el("span", "unm-c", `${COUNTRY[r.country] || "Otro"} · ${r.date}`), el("p", null, r.text));
+      li.append(el("span", "unm-c", `${PAIS[r.country] || "Otro"} · ${r.date}`), el("p", null, r.text));
       un.append(li);
     }
     un.append(el("p", "help", "Si alguno nombra a un artista que te sirve, sumalo con \"Agregar artista\" y la próxima lectura lo va a contar."));
@@ -1043,7 +1078,7 @@ function visibleArtists() {
   const q = mapUI.q.trim().toLowerCase();
   return m.artists
     .filter((a) => !mapUI.fav || a.fav)
-    .filter((a) => !mapUI.country || a.country === mapUI.country)
+    .filter((a) => !mapUI.country || (a.countries || []).includes(mapUI.country))
     .filter((a) => !mapUI.groups.size || mapUI.groups.has(a.group))
     .filter((a) => !q || [a.name, ...a.aliases, a.style, a.vibe, a.city].join(" ").toLowerCase().includes(q))
     .sort(rankArtists);
@@ -1071,7 +1106,7 @@ function row(a) {
   n.append(el("b", null, a.name));
   if (a.requests) n.append(el("span", "req", String(a.requests)));
   if (a.new) n.append(el("span", "newb", "nuevo"));
-  n.append(el("small", null, [COUNTRY[a.country] || "", a.city].filter(Boolean).join(" · ")));
+  n.append(el("small", null, [paisesTexto(a.countries), a.city].filter(Boolean).join(" · ")));
   const bpm = a.bpm_min ? (a.bpm_max && a.bpm_max !== a.bpm_min ? `${a.bpm_min}–${a.bpm_max}` : String(a.bpm_min)) : "—";
   r.append(n, el("span", "muted", a.style || "—"), el("span", "muted", a.vibe || "—"), el("span", "muted", bpm), el("span", "muted", a.level || "—"), barsEl(a.opp));
   const open = () => { mapUI.editing = a.id; renderMap(); };
@@ -1127,18 +1162,18 @@ async function removeArtist(a) {
 
 function editor(a) {
   const isNew = !a;
-  a = a || { id: "", name: "", aliases: [], country: "MX", city: "", group: "rnb", style: "", vibe: "", bpm_min: 0, bpm_max: 0, level: "Emergente" };
+  a = a || { id: "", name: "", aliases: [], countries: ["MX"], city: "", group: "rnb", style: "", vibe: "", bpm_min: 0, bpm_max: 0, level: "Emergente" };
   const f = el("form", "medit");
   const field = (label, input) => { const w = el("label", "mf"); w.append(el("span", null, label), input); return w; };
   const inp = (v, ph = "") => { const i = el("input"); i.value = v ?? ""; i.placeholder = ph; return i; };
   const sel = (v, opts) => { const s = el("select"); for (const [k, l] of opts) { const o = el("option", null, l); o.value = k; s.append(o); } s.value = v; return s; };
   const name = inp(a.name, "Nombre"), aliases = inp(a.aliases.join(", "), "Otros nombres, separados por coma");
-  const country = sel(a.country, [["MX", "México"], ["US", "EE. UU."], ["otro", "Otro"]]), city = inp(a.city, "Ciudad");
+  const paises = inp(paisesTexto(a.countries), "México, Argentina"), city = inp(a.city, "Ciudad");
   const group = sel(a.group, GROUPS), style = inp(a.style, "Rap melódico con R&B"), vibe = inp(a.vibe, "Romántico, guitarras");
   const bmin = inp(a.bpm_min || "", "80"), bmax = inp(a.bpm_max || "", "95"), level = sel(a.level, [["Emergente", "Emergente"], ["Intermedio", "Intermedio"], ["Grande", "Grande"], ["A confirmar", "A confirmar"]]);
   if (![...level.options].some((o) => o.value === a.level)) { const o = el("option", null, a.level); o.value = a.level; level.append(o); level.value = a.level; }
   const grid = el("div", "mgrid");
-  grid.append(field("Nombre", name), field("También aparece como", aliases), field("País", country), field("Ciudad", city), field("Grupo", group), field("Estilo", style), field("Vibe e instrumentos", vibe), field("BPM desde", bmin), field("BPM hasta", bmax), field("Nivel", level));
+  grid.append(field("Nombre", name), field("También aparece como", aliases), field("Países", paises), field("Ciudad", city), field("Grupo", group), field("Estilo", style), field("Vibe e instrumentos", vibe), field("BPM desde", bmin), field("BPM hasta", bmax), field("Nivel", level));
   f.append(grid);
   const fav = document.createElement("input");
   fav.type = "checkbox";
@@ -1157,7 +1192,7 @@ function editor(a) {
   act.append(btn("Cancelar", "ghost", () => { mapUI.editing = null; renderMap(); }));
   act.append(btn("Guardar", "accent", async () => {
     const num = (x) => parseInt(x.value, 10) || 0;
-    const artist = { ...a, name: name.value, aliases: aliases.value.split(",").map((x) => x.trim()).filter(Boolean), country: country.value, city: city.value.trim(), group: group.value, style: style.value.trim(), vibe: vibe.value.trim(), bpm_min: num(bmin), bpm_max: num(bmax) || num(bmin), level: level.value, fav: fav.checked };
+    const artist = { ...a, name: name.value, aliases: aliases.value.split(",").map((x) => x.trim()).filter(Boolean), countries: parsePaises(paises.value), city: city.value.trim(), group: group.value, style: style.value.trim(), vibe: vibe.value.trim(), bpm_min: num(bmin), bpm_max: num(bmax) || num(bmin), level: level.value, fav: fav.checked };
     try {
       state.map = await invoke("artist_save", { artist });
       mapUI.editing = null; renderMap(); refreshSuggestions();
@@ -1169,7 +1204,6 @@ function editor(a) {
   return f;
 }
 
-$$("#mapCountry button").forEach((b) => b.addEventListener("click", () => { mapUI.country = b.dataset.c; renderMap(); }));
 $("#mapFav").addEventListener("click", () => { mapUI.fav = !mapUI.fav; renderMap(); });
 $("#mapSearch").addEventListener("input", (e) => { mapUI.q = e.target.value; renderMap(); });
 $("#mapAdd").addEventListener("click", () => { mapUI.editing = ""; renderMap(); });
@@ -1327,7 +1361,7 @@ async function addFromProbe() {
   const o = probeUI.result;
   if (!o) return;
   const artist = {
-    id: "", name: probeUI.name, aliases: [], country: "otro", city: "", group: "rnb",
+    id: "", name: probeUI.name, aliases: [], countries: ["otro"], city: "", group: "rnb",
     style: "", vibe: "", bpm_min: 0, bpm_max: 0, level: "A confirmar", fav: true,
     requests: 0, requests_mx: 0, requests_us: 0, new: false, opp: o,
   };
@@ -1371,7 +1405,7 @@ function renderArtistPop() {
     const a = findArtist(name);
     const r = el("div", "ap-row");
     const n = el("div", "ap-n");
-    n.append(el("b", null, a ? a.name : name), el("small", null, a ? [COUNTRY[a.country], a.style].filter(Boolean).join(" · ") : "No está en el mapa"));
+    n.append(el("b", null, a ? a.name : name), el("small", null, a ? [paisesTexto(a.countries), a.style].filter(Boolean).join(" · ") : "No está en el mapa"));
     const o = a?.opp || state.oppCache?.[name.toLowerCase()];
     r.append(n, barsEl(o));
     if (o) r.append(el("p", "ap-why", `${o.label}. ${o.why}`));
