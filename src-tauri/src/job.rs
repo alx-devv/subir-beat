@@ -43,6 +43,8 @@ pub struct BeatInput {
     pub replace: bool,
     /// Solo YouTube: el beat ya está en la tienda; se sube únicamente el video.
     pub solo_youtube: bool,
+    /// Solo YouTube: dirección del beat elegido en el buscador (vacío = sale del nombre).
+    pub solo_slug: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -91,6 +93,15 @@ pub struct Job {
 }
 
 pub const STEPS: [&str; 6] = ["archivos", "bucket", "web", "tienda", "video", "youtube"];
+
+/// Dirección del beat en la tienda: la del beat elegido (solo YouTube) o la que sale del nombre.
+pub fn slug_de(input: &BeatInput) -> String {
+    if input.solo_youtube && !input.solo_slug.trim().is_empty() {
+        input.solo_slug.trim().to_string()
+    } else {
+        naming::handle(&input.name)
+    }
+}
 
 pub fn jobs_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("trabajos")
@@ -222,7 +233,7 @@ impl Ctx {
 
 pub fn new_job(input: BeatInput, settings: &Settings) -> Job {
     // El trabajo de solo YouTube no pisa el registro del beat original.
-    let handle = if input.solo_youtube { format!("{}-yt", naming::handle(&input.name)) } else { naming::handle(&input.name) };
+    let handle = if input.solo_youtube { format!("{}-yt", slug_de(&input)) } else { naming::handle(&input.name) };
     let out_dir = PathBuf::from(&settings.output_dir).join(safe_dir_name(&input.name));
     let mut steps = BTreeMap::new();
     for s in STEPS {
@@ -296,7 +307,7 @@ async fn run_inner(ctx: Arc<Ctx>, settings: Settings) -> Result<()> {
 
     // Antes de tocar nada: que no exista otro beat con la misma dirección (salvo que se pida reemplazarlo).
     // De paso trae los precios publicados de las licencias, para los textos ({premium} y {exclusiva}).
-    let slug = naming::handle(&input.name);
+    let slug = slug_de(&input);
     let consulta = tienda.consultar(&slug).await?;
     if input.solo_youtube && !consulta.existe {
         bail!("No hay un beat con el nombre \"{}\" en la tienda. Escribí el nombre igual al del beat publicado.", input.name);
@@ -780,7 +791,8 @@ async fn step_youtube(ctx: &Arc<Ctx>, settings: &Settings, input: &BeatInput, ou
         return Ok(());
     }
     ctx.step("youtube", "en_curso", "Preparando textos y miniatura", 0.0).await;
-    let handle = ctx.job.lock().await.handle.clone();
+    // La dirección del beat (no la del trabajo): así el link es el mismo en todos los videos del beat.
+    let handle = slug_de(input);
     let store = settings.store_url.trim_end_matches('/');
     let product_url = ctx.job.lock().await.product_url.clone();
     let link = format!("{product_url}?utm_source=youtube&utm_medium=video&utm_campaign={handle}");

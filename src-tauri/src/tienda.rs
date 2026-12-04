@@ -56,6 +56,15 @@ impl Tienda {
         Ok(())
     }
 
+    /// Lista de beats de la tienda (publicados y del borrador). Las tiendas viejas no la tienen.
+    pub async fn listar(&self) -> Result<Value> {
+        let (s, v) = self.llamar(reqwest::Method::GET, "beats", None).await?;
+        if s >= 300 {
+            return Err(Self::error(&v, s));
+        }
+        Ok(v.get("beats").cloned().unwrap_or(json!([])))
+    }
+
     /// ¿Ya hay un beat con esa dirección (publicado o en el borrador)? Trae también los precios de las licencias.
     pub async fn consultar(&self, slug: &str) -> Result<Consulta> {
         let (s, v) = self.llamar(reqwest::Method::GET, &format!("beats/{slug}"), None).await?;

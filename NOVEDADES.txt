@@ -1,3 +1,12 @@
+Versión 4.2.2
+- El buscador de Solo YouTube ahora lista todos los beats de la tienda (necesita actualizar el archivo de la tienda que viene en el zip). Si la tienda no responde, muestra los subidos con esta app.
+- Al elegir un beat queda vinculado por su dirección exacta en la tienda, aunque el nombre se escriba distinto.
+
+Versión 4.2.1
+- Solo YouTube: buscador de beats de la tienda. Al elegir uno completa nombre, BPM, tonalidad, artista y pastillas, y el video queda vinculado a ese beat.
+- El link de la descripción y del comentario es exactamente el mismo del beat original en todos los videos del mismo beat (misma dirección y mismo utm).
+- El buscador muestra los beats que subiste con esta app en esta PC.
+
 Versión 4.2.0
 - Comentario en cada video: al subir a YouTube también publica un comentario con el link del beat (se edita en Ajustes → Textos de YouTube; vacío = no comenta). YouTube no deja fijarlo desde la API: fijalo a mano desde el video.
 - Para comentar hace falta un permiso nuevo: en Ajustes desconectá YouTube y volvé a conectarlo una vez.

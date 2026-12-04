@@ -264,7 +264,7 @@ struct Preview {
 fn preview(app: AppHandle, input: BeatInput) -> Preview {
     let s = config::load(&config_dir(&app));
     let n = naming::names(&input.name, input.bpm, &input.key);
-    let handle = naming::handle(&input.name);
+    let handle = job::slug_de(&input);
     let product_url = format!("{}/beats/{}", s.store_url.trim_end_matches('/'), handle);
     let store = s.store_url.trim_end_matches('/');
     let mut input = input;
@@ -471,7 +471,7 @@ struct Preflight {
 async fn preflight(app: AppHandle, input: BeatInput) -> Res<Preflight> {
     job::validate_new(&input).map_err(err)?;
     let settings = config::load(&config_dir(&app));
-    let handle = naming::handle(&input.name);
+    let handle = job::slug_de(&input);
     let http = reqwest::Client::new();
     let t = tienda::Tienda::new(&settings.store_url, config::clave_tienda(), http).map_err(err)?;
     let c = t
@@ -629,6 +629,14 @@ fn list_jobs(app: AppHandle) -> Vec<Job> {
     job::list_jobs(&data_dir(&app))
 }
 
+/// Beats de la tienda, para el buscador del modo solo YouTube.
+#[tauri::command]
+async fn tienda_beats(app: AppHandle) -> Res<serde_json::Value> {
+    let settings = config::load(&config_dir(&app));
+    let t = tienda::Tienda::new(&settings.store_url, config::clave_tienda(), reqwest::Client::new()).map_err(err)?;
+    t.listar().await.map_err(|e| format!("{e:#}"))
+}
+
 /// Abre una dirección web en el navegador (no depende del permiso de la ventana).
 #[tauri::command]
 fn abrir_url(app: AppHandle, url: String) -> Res<()> {
@@ -679,6 +687,7 @@ pub fn run() {
             list_jobs,
             forget_job,
             abrir_url,
+            tienda_beats,
             path_info,
             detect_wav,
             media_duration,

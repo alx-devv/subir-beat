@@ -189,6 +189,7 @@ function readInput() {
     ...state.slots,
     ...publishFields(),
     solo_youtube: state.solo,
+    solo_slug: state.solo && state.soloPick && state.soloPick.name === $("#f-name").value.trim() ? state.soloPick.slug : "",
   };
 }
 
@@ -238,9 +239,87 @@ function setSolo(on) {
   state.solo = !!on;
   $("#f-solo").checked = state.solo;
   for (const slot of ["wav", "stems"]) $(`.file[data-slot="${slot}"]`).hidden = state.solo;
+  $("#soloFind").hidden = !state.solo;
+  if (state.solo) loadSoloBeats();
   if (!$("#publishBtn").disabled) $("#publishBtn").textContent = publishLabel();
 }
 $("#f-solo").addEventListener("change", (e) => { setSolo(e.target.checked); changed(); });
+
+/* ---------- buscador de beats de la tienda (modo solo YouTube) ---------- */
+
+let soloBeats = [];
+
+async function loadSoloBeats() {
+  let jobs = [], tienda = null;
+  try { jobs = await invoke("list_jobs"); } catch {}
+  try { tienda = await invoke("tienda_beats"); } catch {}
+  // Lo que subiste con esta app trae también el artista de referencia.
+  const locales = new Map();
+  for (const j of jobs) {
+    const ok = !j.input?.solo_youtube && j.product_url && STEP_ORDER.every((s) => j.steps?.[s]?.status === "listo");
+    if (ok) locales.set(j.product_url.split("?")[0].split("/").pop(), j.input);
+  }
+  const lista = [];
+  const vistos = new Set();
+  for (const b of tienda || []) {
+    const l = locales.get(b.slug) || {};
+    vistos.add(b.slug);
+    lista.push({
+      slug: b.slug,
+      name: l.name || b.title || b.slug,
+      bpm: l.bpm || b.bpm || 0,
+      key: l.key || b.music_key || "",
+      artist: l.artist || "",
+      generos: l.generos || b.genres || [],
+      moods: l.moods || b.moods || [],
+      instruments: l.instruments || b.instruments || [],
+    });
+  }
+  for (const [slug, i] of locales) {
+    if (vistos.has(slug)) continue;
+    lista.push({ slug, name: i.name, bpm: i.bpm, key: i.key, artist: i.artist, generos: i.generos || [], moods: i.moods || [], instruments: i.instruments || [] });
+  }
+  soloBeats = lista;
+  state.soloLista = tienda ? "tienda" : "local";
+  renderSoloBeats();
+}
+
+function renderSoloBeats() {
+  const q = $("#soloSearch").value.trim().toLowerCase();
+  const ul = $("#soloRes");
+  ul.innerHTML = "";
+  const list = soloBeats.filter((b) => !q || b.name.toLowerCase().includes(q) || (b.artist || "").toLowerCase().includes(q)).slice(0, q ? 30 : 8);
+  let hint = "";
+  if (state.soloLista === "local") hint = "No pude traer la lista de la tienda: se muestran los beats subidos con esta app en esta PC.";
+  if (!soloBeats.length) hint = "No encontré beats. Escribí el nombre del beat a mano arriba.";
+  else if (!list.length) hint = "Ningún beat con ese nombre. Podés escribir el nombre a mano arriba.";
+  $("#soloHint").textContent = hint;
+  for (const b of list) {
+    const li = el("li");
+    const btn = el("button");
+    btn.type = "button";
+    btn.append(el("span", "n", b.name));
+    btn.append(el("span", "m", [b.bpm ? `${b.bpm} BPM` : "", b.key || ""].filter(Boolean).join(" · ")));
+    btn.addEventListener("click", () => pickSoloBeat(b));
+    li.append(btn);
+    ul.append(li);
+  }
+}
+
+// Elegir el beat completa los datos y lo vincula por su dirección: el link sale de ese beat.
+function pickSoloBeat(b) {
+  state.soloPick = { slug: b.slug, name: (b.name || "").trim() };
+  $("#f-name").value = b.name || "";
+  $("#f-bpm").value = b.bpm || "";
+  const hayKey = [...$("#f-key").options].some((o) => o.value === b.key);
+  $("#f-key").value = hayKey ? b.key : "";
+  $("#f-artist").value = b.artist || "";
+  state.chips = { genero: [...(b.generos || [])], mood: [...(b.moods || [])], instr: [...(b.instruments || [])] };
+  paintChips();
+  changed();
+  toast(`Vinculado a "${b.name}"`);
+}
+$("#soloSearch").addEventListener("input", renderSoloBeats);
 
 function writeInput(d) {
   setSolo(!!d.solo_youtube);
