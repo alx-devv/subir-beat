@@ -1,3 +1,10 @@
+Versión 4.2.0
+- Comentario en cada video: al subir a YouTube también publica un comentario con el link del beat (se edita en Ajustes → Textos de YouTube; vacío = no comenta). YouTube no deja fijarlo desde la API: fijalo a mano desde el video.
+- Para comentar hace falta un permiso nuevo: en Ajustes desconectá YouTube y volvé a conectarlo una vez.
+- Modo "Solo YouTube": tildalo arriba de los archivos para un beat que ya está en la tienda. Escribí el mismo nombre del beat, cargá mp3 y multimedia, y sube solo el video con el link a ese beat. No toca la tienda ni el bucket.
+- Arreglado: "Abrir en YouTube Studio" (y los demás botones que abren páginas) no abría nada.
+- Beats sin terminar: aparece una × al pasar el mouse por encima en el panel izquierdo para descartarlos.
+
 Versión 4.1.5
 - Probar búsqueda muestra cuántas mediciones te quedan de las 10.000 unidades diarias de YouTube, con una barra azul que se pone roja cuando queda poco.
 - Dice cuándo se renueva: a medianoche de California, en la hora de tu PC.

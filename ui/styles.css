@@ -80,6 +80,17 @@ svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width:
 .recent button.on { background: var(--sel); color: var(--ink); }
 .recent .n { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .recent .st { font-size: 11px; color: var(--faint); flex: none; }
+.recent li { position: relative; }
+.recent li .del {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; padding: 0;
+  display: none; align-items: center; justify-content: center; border-radius: 50%; font-size: 15px; line-height: 1;
+  background: none; color: var(--faint); cursor: pointer;
+}
+.recent li:hover .del { display: flex; }
+.recent li:hover .st { visibility: hidden; }
+.recent li .del:hover { background: var(--line); color: var(--ink); }
+.check.solo { margin: 0 0 12px; }
+.files .file[hidden] + .file[hidden] + .file { border-top: 0; }
 .recent .empty { padding: 4px 10px; color: var(--faint); font-size: 12px; }
 .side-link { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 0; background: none; border-radius: var(--r); color: var(--ink-2); text-align: left; }
 .side-link:hover, .side-link.on { background: var(--sel); color: var(--ink); }

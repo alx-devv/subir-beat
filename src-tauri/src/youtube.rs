@@ -12,12 +12,14 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
-pub const SCOPE: &str = "https://www.googleapis.com/auth/youtube.upload";
+/// Subir videos y publicar el comentario del video (el comentario necesita force-ssl).
+pub const SCOPE: &str = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.force-ssl";
 const AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const REVOKE_URL: &str = "https://oauth2.googleapis.com/revoke";
 const UPLOAD_URL: &str = "https://www.googleapis.com/upload/youtube/v3/videos";
 const THUMB_URL: &str = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set";
+const COMMENT_URL: &str = "https://www.googleapis.com/youtube/v3/commentThreads?part=snippet";
 /// Múltiplo de 256 KiB, como pide YouTube.
 const CHUNK: u64 = 8 * 1024 * 1024;
 
@@ -333,6 +335,23 @@ impl YouTube {
             .body(std::fs::read(image)?)
             .send()
             .await?;
+        if !resp.status().is_success() {
+            let v: Value = resp.json().await.unwrap_or_default();
+            bail!("{}", explain(&v));
+        }
+        Ok(())
+    }
+
+    /// Publica un comentario en el video. La API no permite fijarlo: se fija a mano en YouTube.
+    pub async fn comment(&mut self, video_id: &str, text: &str) -> Result<()> {
+        let auth = self.bearer().await?;
+        let body = json!({
+            "snippet": {
+                "videoId": video_id,
+                "topLevelComment": { "snippet": { "textOriginal": text } }
+            }
+        });
+        let resp = self.http.post(COMMENT_URL).header("Authorization", auth).json(&body).send().await?;
         if !resp.status().is_success() {
             let v: Value = resp.json().await.unwrap_or_default();
             bail!("{}", explain(&v));

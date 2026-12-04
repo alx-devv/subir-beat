@@ -479,6 +479,17 @@ async fn preflight(app: AppHandle, input: BeatInput) -> Res<Preflight> {
         .await
         .map_err(|e| format!("No se pudo conectar con la tienda: {e:#}. Revisá Ajustes → Probar conexiones."))?;
     let exists = c.existe;
+    let store = settings.store_url.trim_end_matches('/');
+    if input.solo_youtube {
+        if !exists {
+            return Err(format!("No hay un beat con el nombre \"{}\" en la tienda. Escribí el nombre igual al del beat publicado.", input.name.trim()));
+        }
+        if !youtube::is_connected() {
+            return Err("Para subir solo a YouTube primero conectá YouTube en Ajustes".into());
+        }
+        // El beat existe a propósito: no se pregunta si reemplazarlo.
+        return Ok(Preflight { exists: false, product_url: format!("{store}/beats/{handle}") });
+    }
     // Guarda los precios publicados para la vista previa de la descripción
     if let (Some(p), Some(e)) = (c.premium, c.exclusiva) {
         let mut s = config::load(&config_dir(&app));
@@ -496,7 +507,6 @@ async fn preflight(app: AppHandle, input: BeatInput) -> Res<Preflight> {
     if !url.is_empty() && !job::page_exists(url).await {
         return Err(format!("La página de descargas ({url}) no responde. Revisala en Ajustes."));
     }
-    let store = settings.store_url.trim_end_matches('/');
     Ok(Preflight { exists, product_url: format!("{store}/beats/{handle}") })
 }
 
@@ -524,7 +534,7 @@ fn start_job(app: AppHandle, input: BeatInput) -> Res<String> {
             return Err("Ese beat ya se está subiendo".into());
         }
         // Si quedó uno a medias con el mismo nombre y no se pidió reemplazar, se retoma desde ahí.
-        let empezado = prev.steps.get("bucket").map(|s| s.status == "listo").unwrap_or(false) || !prev.product_id.is_empty();
+        let empezado = !j.input.solo_youtube && (prev.steps.get("bucket").map(|s| s.status == "listo").unwrap_or(false) || !prev.product_id.is_empty());
         if empezado && !j.input.replace && !prev.steps.values().all(|s| s.status == "listo") {
             return Err("Ese beat quedó a medias: abrilo en \"Sin terminar\" y tocá Retomar.".into());
         }
@@ -619,6 +629,16 @@ fn list_jobs(app: AppHandle) -> Vec<Job> {
     job::list_jobs(&data_dir(&app))
 }
 
+/// Abre una dirección web en el navegador (no depende del permiso de la ventana).
+#[tauri::command]
+fn abrir_url(app: AppHandle, url: String) -> Res<()> {
+    use tauri_plugin_opener::OpenerExt;
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("Dirección no válida".into());
+    }
+    app.opener().open_url(url, None::<&str>).map_err(err)
+}
+
 #[tauri::command]
 fn forget_job(app: AppHandle, handle: String) -> Res<()> {
     let p = job::jobs_dir(&data_dir(&app)).join(format!("{handle}.json"));
@@ -658,6 +678,7 @@ pub fn run() {
             retry_job,
             list_jobs,
             forget_job,
+            abrir_url,
             path_info,
             detect_wav,
             media_duration,

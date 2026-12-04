@@ -1,6 +1,6 @@
 [package]
 name = "subir-beat"
-version = "4.1.5"
+version = "4.2.0"
 description = "Subir un beat de punta a punta: bucket, Shopify y YouTube"
 authors = ["Alex Gareis"]
 edition = "2021"

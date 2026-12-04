@@ -37,6 +37,8 @@ pub struct Settings {
     // Mapa de artistas
     pub notion_db_id: String,
     pub yt_description: String,
+    /// Comentario que se publica en cada video (vacío = no comentar).
+    pub yt_comment: String,
     pub yt_tags: String,
     // Léeme.txt dentro de los zips
     pub downloads_url: String,
@@ -68,6 +70,7 @@ impl Default for Settings {
             yt_title_lower: true,
             notion_db_id: "4b320e67-6e02-472b-9fe0-b63904794a12".into(),
             yt_description: DEFAULT_DESCRIPTION.into(),
+            yt_comment: DEFAULT_COMMENT.into(),
             downloads_url: "https://alexgareis.com/cuenta".into(),
             readme_premium: README_PREMIUM.into(),
             readme_exclusiva: README_EXCLUSIVA.into(),
@@ -78,6 +81,8 @@ impl Default for Settings {
 
 pub const DEFAULT_TITLE: &str = "{artista} type beat - \"{nombre}\" | {estilo}";
 const OLD_TITLE: &str = "{artista} Type Beat - \"{nombre}\"";
+
+const DEFAULT_COMMENT: &str = "🎧 Licencia este beat: {link}";
 
 const DEFAULT_DESCRIPTION: &str = "🎧 Licencia este beat: {link}
 

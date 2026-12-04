@@ -41,6 +41,8 @@ pub struct BeatInput {
     pub yt_publish_ts: u64,
     /// Si ya hay un beat con ese nombre en la tienda, actualizarlo en vez de frenar.
     pub replace: bool,
+    /// Solo YouTube: el beat ya está en la tienda; se sube únicamente el video.
+    pub solo_youtube: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -125,12 +127,17 @@ pub fn validate(input: &BeatInput) -> Result<()> {
     if input.instruments.len() > 3 {
         bail!("Elegí hasta 3 instrumentos");
     }
-    for (label, p, dir) in [
+    let mut archivos = vec![
         ("el WAV", &input.wav, false),
         ("la carpeta de stems", &input.stems, true),
         ("el mp3 con tag", &input.mp3, false),
         ("la foto o el video (multimedia)", &input.visual, false),
-    ] {
+    ];
+    if input.solo_youtube {
+        // Solo YouTube no usa el WAV ni los stems.
+        archivos.retain(|(label, _, _)| *label != "el WAV" && *label != "la carpeta de stems");
+    }
+    for (label, p, dir) in archivos {
         let path = Path::new(p);
         if p.is_empty() || !path.exists() || path.is_dir() != dir {
             bail!("Falta {label}");
@@ -214,7 +221,8 @@ impl Ctx {
 }
 
 pub fn new_job(input: BeatInput, settings: &Settings) -> Job {
-    let handle = naming::handle(&input.name);
+    // El trabajo de solo YouTube no pisa el registro del beat original.
+    let handle = if input.solo_youtube { format!("{}-yt", naming::handle(&input.name)) } else { naming::handle(&input.name) };
     let out_dir = PathBuf::from(&settings.output_dir).join(safe_dir_name(&input.name));
     let mut steps = BTreeMap::new();
     for s in STEPS {
@@ -288,8 +296,12 @@ async fn run_inner(ctx: Arc<Ctx>, settings: Settings) -> Result<()> {
 
     // Antes de tocar nada: que no exista otro beat con la misma dirección (salvo que se pida reemplazarlo).
     // De paso trae los precios publicados de las licencias, para los textos ({premium} y {exclusiva}).
-    let consulta = tienda.consultar(&handle).await?;
-    if consulta.existe && !input.replace && !ctx.is_done("bucket").await {
+    let slug = naming::handle(&input.name);
+    let consulta = tienda.consultar(&slug).await?;
+    if input.solo_youtube && !consulta.existe {
+        bail!("No hay un beat con el nombre \"{}\" en la tienda. Escribí el nombre igual al del beat publicado.", input.name);
+    }
+    if !input.solo_youtube && consulta.existe && !input.replace && !ctx.is_done("bucket").await {
         bail!("Ya existe un beat con el nombre \"{}\" en la tienda (alexgareis.com/beats/{handle}). Cambiá el nombre del beat.", input.name);
     }
     if let (Some(p), Some(e)) = (consulta.premium, consulta.exclusiva) {
@@ -300,6 +312,18 @@ async fn run_inner(ctx: Arc<Ctx>, settings: Settings) -> Result<()> {
     } else if input.price_premium.is_empty() {
         input.price_premium = settings.price_premium.clone();
         input.price_exclusiva = settings.price_exclusiva.clone();
+    }
+
+    // Solo YouTube: el beat ya está en la tienda, se saltea todo menos el video y la subida.
+    if input.solo_youtube {
+        let url = format!("{}/beats/{slug}", settings.store_url.trim_end_matches('/'));
+        for s in ["archivos", "bucket", "web", "tienda"] {
+            ctx.step(s, "listo", "Ya estaba en la tienda", 1.0).await;
+        }
+        ctx.update(move |j| j.product_url = url).await;
+        step_video(&ctx, &input, &out_dir).await?;
+        step_youtube(&ctx, &settings, &input, &out_dir).await?;
+        return Ok(());
     }
 
     // El Léeme manda a la página de descargas: tiene que existir. Solo hace falta antes de armar los zips.
@@ -845,6 +869,21 @@ async fn step_youtube(ctx: &Arc<Ctx>, settings: &Settings, input: &BeatInput, ou
         match yt.set_thumbnail(&id, Path::new(&thumb)).await {
             Ok(()) => thumb_ok = true,
             Err(e) => notes.push(format!("La miniatura no se pudo poner: {e:#} Subila a mano en Studio.")),
+        }
+    }
+    if !settings.yt_comment.trim().is_empty() {
+        ctx.progress("youtube", "Publicando el comentario", 1.0);
+        let texto = youtube::clean_text(&fill(&settings.yt_comment, input, &link, store), 10000);
+        match yt.comment(&id, &texto).await {
+            Ok(()) => notes.push("Comentario publicado: fijalo a mano en YouTube (la API no permite fijarlo).".to_string()),
+            Err(e) => {
+                let m = format!("{e:#}");
+                if m.to_lowercase().contains("insufficient") || m.to_lowercase().contains("permission") {
+                    notes.push("El comentario no se pudo publicar: falta el permiso nuevo. Desconectá y volvé a conectar YouTube en Ajustes.".to_string());
+                } else {
+                    notes.push(format!("El comentario no se pudo publicar: {m}"));
+                }
+            }
         }
     }
     if !settings.yt_audited {

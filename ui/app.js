@@ -36,6 +36,7 @@ const state = {
   ytConnected: false,
   version: "",
   privacy: "public",   // visibilidad elegida para este beat
+  solo: false,         // modo solo YouTube (el beat ya está en la tienda)
   job: null,
   view: "nuevo",
 };
@@ -44,6 +45,10 @@ const state = {
 
 let toastTimer;
 /** Aviso abajo de todo. Con `action` queda un botón al lado para deshacer. */
+async function abrirUrl(url) {
+  try { await invoke("abrir_url", { url }); } catch (e) { toast(String(e)); }
+}
+
 function toast(msg, action) {
   const t = $("#toast");
   t.textContent = msg;
@@ -114,6 +119,19 @@ async function renderRecent() {
     if (state.view === "trabajo" && state.job?.handle === j.handle) b.classList.add("on");
     b.addEventListener("click", () => openJob(j));
     li.append(b);
+    const x = el("button", "del", "×");
+    x.type = "button";
+    x.title = "Descartar";
+    x.setAttribute("aria-label", `Descartar ${j.input.name}`);
+    x.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      if (j.running) return toast("Se está subiendo: esperá a que termine");
+      try { await invoke("forget_job", { handle: j.handle }); } catch {}
+      if (state.job?.handle === j.handle) { state.job = null; show("nuevo"); }
+      renderRecent();
+      toast("Descartado. Lo que ya se había subido queda como está.");
+    });
+    li.append(x);
     ul.append(li);
   }
 }
@@ -170,6 +188,7 @@ function readInput() {
     instruments: [...state.chips.instr],
     ...state.slots,
     ...publishFields(),
+    solo_youtube: state.solo,
   };
 }
 
@@ -213,7 +232,18 @@ function renderPublish() {
   }
 }
 
+function publishLabel() { return state.solo ? "Subir a YouTube" : "Publicar beat"; }
+
+function setSolo(on) {
+  state.solo = !!on;
+  $("#f-solo").checked = state.solo;
+  for (const slot of ["wav", "stems"]) $(`.file[data-slot="${slot}"]`).hidden = state.solo;
+  if (!$("#publishBtn").disabled) $("#publishBtn").textContent = publishLabel();
+}
+$("#f-solo").addEventListener("change", (e) => { setSolo(e.target.checked); changed(); });
+
 function writeInput(d) {
+  setSolo(!!d.solo_youtube);
   $("#f-name").value = d.name || "";
   $("#f-bpm").value = d.bpm || "";
   $("#f-key").value = d.key || "";
@@ -600,10 +630,10 @@ async function publish() {
   } catch (e) {
     $("#formMsg").textContent = e;
     btn.disabled = false;
-    btn.textContent = "Publicar beat";
+    btn.textContent = publishLabel();
     return;
   }
-  btn.textContent = "Publicar beat";
+  btn.textContent = publishLabel();
   if (pre.exists) {
     const choice = await askDuplicate(input.name);
     if (choice !== "replace") {
@@ -728,7 +758,7 @@ $("#retryBtn").addEventListener("click", async () => {
 });
 $$("[data-open]").forEach((b) => b.addEventListener("click", () => {
   const url = state.job?.[b.dataset.open];
-  if (url) T.opener.openUrl(url);
+  if (url) abrirUrl(url);
 }));
 $$("[data-copy]").forEach((b) => b.addEventListener("click", async () => {
   await T.clipboardManager.writeText(state.job?.[b.dataset.copy] || "");
@@ -767,12 +797,12 @@ $("#uploadYt").addEventListener("click", async () => {
 });
 $("#openStudio").addEventListener("click", async () => {
   if (state.job?.yt_auto && state.job.yt_video_id) {
-    T.opener.openUrl(`https://studio.youtube.com/video/${state.job.yt_video_id}/edit`);
+    abrirUrl(`https://studio.youtube.com/video/${state.job.yt_video_id}/edit`);
     return;
   }
   if (state.job?.yt_title) await T.clipboardManager.writeText(state.job.yt_title);
   if (state.job?.video) T.opener.revealItemInDir(state.job.video);
-  T.opener.openUrl("https://www.youtube.com/upload");
+  abrirUrl("https://www.youtube.com/upload");
   toast("Título copiado. Arrastrá el video a Studio.");
 });
 
