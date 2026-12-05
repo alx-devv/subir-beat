@@ -1,3 +1,8 @@
+Versión 4.4.1
+- Descubrir: elegís el país antes de buscar (México, EE. UU. o los dos) y las búsquedas se arman para ese país; los de país desconocido quedan aparte.
+- Saca a los artistas famosos: si YouTube completa su nombre con la mitad de las letras, o aparece en demasiadas búsquedas, queda afuera.
+- Rango de fans más bajo: hasta 300 mil, y hasta 150 mil en EE. UU. (Deezer allá cuenta de menos).
+
 Versión 4.4.0
 - Mapa de artistas → Descubrir: busca artistas intermedios que la gente busca como "type beat" (autocompletado de YouTube), con su tamaño (fans en Deezer) y país (MusicBrainz), sin gastar cuota. Elegís géneros y rango de fans; filtrás por México, EE. UU. o los dos.
 - "Medir competencia" mide solo los que elijas, con 1 búsqueda por artista (la mitad de cuota que antes) y te avisa cuánto va a gastar.

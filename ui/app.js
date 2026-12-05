@@ -1586,7 +1586,7 @@ $("#probeForm").addEventListener("submit", (e) => { e.preventDefault(); probeSea
 
 /* ---------- Descubrir: artistas intermedios ---------- */
 
-const descUI = { tab: "mapa", generos: null, pais: "", fuera: false, buscando: false, midiendo: false, datos: null, lista: [] };
+const descUI = { tab: "mapa", generos: null, paises: null, pais: "", fuera: false, buscando: false, midiendo: false, datos: null, lista: [] };
 
 $$(".map-tabs button").forEach((b) => b.addEventListener("click", () => {
   descUI.tab = b.dataset.tab;
@@ -1608,12 +1608,32 @@ async function loadDescubrir() {
   if (!descUI.generos) {
     descUI.generos = new Set(r.datos.generos?.length ? r.datos.generos : r.generos.filter((g) => g.prioritario).map((g) => g.id));
   }
+  if (!descUI.paises) descUI.paises = new Set(r.datos.paises?.length ? r.datos.paises : ["MX", "US"]);
   $("#descMin").value = r.datos.fans_min.toLocaleString("es-AR");
   $("#descMax").value = r.datos.fans_max.toLocaleString("es-AR");
+  $("#descMaxUs").value = r.datos.fans_max_us.toLocaleString("es-AR");
   renderDescubrir();
 }
 
+function renderDescPaises() {
+  const box = $("#descPaises");
+  box.innerHTML = "";
+  for (const [v, t] of [["MX", "México"], ["US", "EE. UU."]]) {
+    const on = descUI.paises.has(v);
+    const b = el("button", `chip${on ? " on" : ""}`, t);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(on));
+    b.disabled = descUI.buscando;
+    b.addEventListener("click", () => {
+      on ? descUI.paises.delete(v) : descUI.paises.add(v);
+      renderDescPaises();
+    });
+    box.append(b);
+  }
+}
+
 function renderDescGeneros() {
+  renderDescPaises();
   const box = $("#descGeneros");
   box.innerHTML = "";
   for (const g of descUI.lista) {
@@ -1632,13 +1652,15 @@ function renderDescGeneros() {
 
 function enRango(c) {
   const d = descUI.datos;
-  return c.fans >= d.fans_min && c.fans <= d.fans_max;
+  const max = c.country === "US" ? Math.min(d.fans_max, d.fans_max_us) : d.fans_max;
+  return c.fans >= d.fans_min && c.fans <= max;
 }
 
 function descVisibles() {
   const d = descUI.datos;
   if (!d) return [];
-  return d.candidatos.filter((c) => (descUI.fuera || enRango(c)) && (!descUI.pais || (descUI.pais === "MXUS" ? ["MX", "US"].includes(c.country) : c.country === descUI.pais)));
+  const pais = (c) => (descUI.pais === "?" ? !c.country : descUI.pais ? c.country === descUI.pais : !!c.country);
+  return d.candidatos.filter((c) => (descUI.fuera || enRango(c)) && pais(c));
 }
 
 function renderDescubrir() {
@@ -1660,7 +1682,9 @@ function renderDescubrir() {
   // País
   const pais = $("#descPais");
   pais.innerHTML = "";
-  for (const [v, t] of [["", "Todos"], ["MX", "México"], ["US", "EE. UU."], ["MXUS", "México y EE. UU."]]) {
+  const opciones = [["", "Todos"], ...(d.paises || []).map((p) => [p, PAIS[p] || p])];
+  if (d.candidatos.some((c) => !c.country)) opciones.push(["?", "País desconocido"]);
+  for (const [v, t] of opciones) {
     const b = el("button", `chip${descUI.pais === v ? " on" : ""}`, t);
     b.type = "button";
     b.addEventListener("click", () => { descUI.pais = v; renderDescubrir(); });
@@ -1720,14 +1744,15 @@ function renderDescubrir() {
 
 $("#descBuscar").addEventListener("click", async () => {
   if (descUI.buscando) return;
-  const fans_min = numero($("#descMin").value), fans_max = numero($("#descMax").value);
-  if (!fans_max || fans_max <= fans_min) { toast("Revisá el rango de fans"); return; }
+  const fans_min = numero($("#descMin").value), fans_max = numero($("#descMax").value), fans_max_us = numero($("#descMaxUs").value);
+  if (!fans_max || fans_max <= fans_min || !fans_max_us) { toast("Revisá el rango de fans"); return; }
+  if (!descUI.paises.size) { toast("Elegí México, EE. UU. o los dos"); return; }
   descUI.buscando = true;
   $("#descProg").hidden = false;
   $("#descProg").textContent = "Arrancando…";
   renderDescubrir();
   try {
-    descUI.datos = await invoke("descubrir_buscar", { generos: [...descUI.generos], fansMin: fans_min, fansMax: fans_max });
+    descUI.datos = await invoke("descubrir_buscar", { generos: [...descUI.generos], paises: [...descUI.paises], fansMin: fans_min, fansMax: fans_max, fansMaxUs: fans_max_us });
     const n = descUI.datos.candidatos.filter(enRango).length;
     $("#descProg").textContent = `Listo: ${descUI.datos.candidatos.length} artistas que se buscan como "type beat", ${n} en tu rango de fans.`;
   } catch (e) {
@@ -1737,13 +1762,14 @@ $("#descBuscar").addEventListener("click", async () => {
   renderDescubrir();
 });
 
-for (const id of ["#descMin", "#descMax"]) {
+for (const id of ["#descMin", "#descMax", "#descMaxUs"]) {
   $(id).addEventListener("change", async () => {
-    const fans_min = numero($("#descMin").value), fans_max = numero($("#descMax").value);
-    if (!fans_max || fans_max <= fans_min || !descUI.datos) return;
-    try { descUI.datos = await invoke("descubrir_rango", { fansMin: fans_min, fansMax: fans_max }); } catch (e) { toast(String(e)); }
+    const fans_min = numero($("#descMin").value), fans_max = numero($("#descMax").value), fans_max_us = numero($("#descMaxUs").value);
+    if (!fans_max || fans_max <= fans_min || !fans_max_us || !descUI.datos) return;
+    try { descUI.datos = await invoke("descubrir_rango", { fansMin: fans_min, fansMax: fans_max, fansMaxUs: fans_max_us }); } catch (e) { toast(String(e)); }
     $("#descMin").value = fans_min.toLocaleString("es-AR");
     $("#descMax").value = fans_max.toLocaleString("es-AR");
+    $("#descMaxUs").value = fans_max_us.toLocaleString("es-AR");
     renderDescubrir();
   });
 }

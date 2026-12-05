@@ -486,10 +486,13 @@ fn ya_vistos(dir: &std::path::Path, d: &descubrir::Descubiertos) -> Vec<String> 
 
 /// Busca candidatos nuevos (gratis: autocompletado, Deezer y MusicBrainz). Avisa el avance con "descubrir".
 #[tauri::command]
-async fn descubrir_buscar(app: AppHandle, generos: Vec<String>, fans_min: u64, fans_max: u64) -> Res<descubrir::Descubiertos> {
+async fn descubrir_buscar(app: AppHandle, generos: Vec<String>, paises: Vec<String>, fans_min: u64, fans_max: u64, fans_max_us: u64) -> Res<descubrir::Descubiertos> {
     use tauri::Emitter;
     if generos.is_empty() {
         return Err("Elegí al menos un género".into());
+    }
+    if paises.is_empty() {
+        return Err("Elegí México, EE. UU. o los dos".into());
     }
     let dir = data_dir(&app);
     let mut d = descubrir::load(&dir);
@@ -498,23 +501,27 @@ async fn descubrir_buscar(app: AppHandle, generos: Vec<String>, fans_min: u64, f
     let avance = move |fase: u8, hechos: usize, total: usize, msg: &str| {
         let _ = a.emit("descubrir", serde_json::json!({ "fase": fase, "hechos": hechos, "total": total, "msg": msg }));
     };
-    let nuevos = descubrir::buscar(&generos, &excluir, fans_min, fans_max, &d.candidatos, &avance).await.map_err(|e| format!("{e:#}"))?;
+    let filtros = descubrir::Filtros { generos: &generos, paises: &paises, fans_min, fans_max };
+    let nuevos = descubrir::buscar(&filtros, &excluir, &d.candidatos, &avance).await.map_err(|e| format!("{e:#}"))?;
     d.candidatos = nuevos;
     d.buscado = now_secs();
     d.generos = generos;
     d.fans_min = fans_min;
     d.fans_max = fans_max;
+    d.fans_max_us = fans_max_us;
+    d.paises = paises;
     descubrir::save(&dir, &d).map_err(err)?;
     Ok(d)
 }
 
 /// Guarda el rango de fans sin buscar de nuevo.
 #[tauri::command]
-fn descubrir_rango(app: AppHandle, fans_min: u64, fans_max: u64) -> Res<descubrir::Descubiertos> {
+fn descubrir_rango(app: AppHandle, fans_min: u64, fans_max: u64, fans_max_us: u64) -> Res<descubrir::Descubiertos> {
     let dir = data_dir(&app);
     let mut d = descubrir::load(&dir);
     d.fans_min = fans_min;
     d.fans_max = fans_max;
+    d.fans_max_us = fans_max_us;
     descubrir::save(&dir, &d).map_err(err)?;
     Ok(d)
 }

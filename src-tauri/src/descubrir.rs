@@ -15,19 +15,23 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// Géneros con sus búsquedas semilla. Los 5 primeros son los prioritarios: se exploran con más variantes.
-pub const GENEROS: &[(&str, &str, &[&str])] = &[
-    ("rnb", "R&B", &["rnb type beat", "r&b type beat", "pop rnb type beat", "mexican rnb type beat", "latin rnb type beat", "smooth rnb type beat"]),
-    ("trap", "Trap", &["trap type beat", "melodic trap type beat", "mexican trap type beat", "latin trap type beat"]),
-    ("hiphop", "Hip-hop 2000", &["2000s hip hop type beat", "old school type beat", "neptunes type beat", "bounce type beat"]),
-    ("pop", "Pop", &["pop type beat", "latin pop type beat", "dance pop type beat"]),
-    ("poprock", "Pop rock", &["pop rock type beat", "pop punk type beat", "guitar pop type beat"]),
-    ("indiepop", "Indie pop", &["indie pop type beat", "bedroom pop type beat"]),
-    ("indierock", "Indie rock", &["indie rock type beat", "alt rock type beat"]),
-    ("funk", "Funk brasileño", &["funk brasileiro type beat", "brazilian funk type beat"]),
-    ("afro", "Afrobeat", &["afrobeat type beat", "afrobeats type beat"]),
-    ("bossa", "Bossa nova", &["bossa nova type beat"]),
+/// Géneros con sus búsquedas semilla: (id, nombre, semillas para EE. UU., semillas para México).
+/// Los 5 primeros son los prioritarios.
+pub const GENEROS: &[(&str, &str, &[&str], &[&str])] = &[
+    ("rnb", "R&B", &["rnb type beat", "r&b type beat", "pop rnb type beat", "smooth rnb type beat"], &["mexican rnb type beat", "latin rnb type beat", "rnb en español type beat", "rnb mexicano type beat"]),
+    ("trap", "Trap", &["trap type beat", "melodic trap type beat"], &["mexican trap type beat", "latin trap type beat", "trap mexicano type beat", "trap en español type beat"]),
+    ("hiphop", "Hip-hop 2000", &["2000s hip hop type beat", "old school type beat", "neptunes type beat"], &["rap mexicano type beat", "hip hop mexicano type beat", "rap en español type beat"]),
+    ("pop", "Pop", &["pop type beat", "dance pop type beat"], &["latin pop type beat", "pop en español type beat", "pop mexicano type beat"]),
+    ("poprock", "Pop rock", &["pop rock type beat", "pop punk type beat", "guitar pop type beat"], &["rock en español type beat", "pop rock en español type beat"]),
+    ("indiepop", "Indie pop", &["indie pop type beat", "bedroom pop type beat"], &["indie mexicano type beat", "indie pop en español type beat"]),
+    ("indierock", "Indie rock", &["indie rock type beat", "alt rock type beat"], &["indie rock en español type beat"]),
+    ("funk", "Funk brasileño", &["brazilian funk type beat"], &["funk brasileiro type beat"]),
+    ("afro", "Afrobeat", &["afrobeat type beat", "afrobeats type beat"], &["afro latino type beat", "afrobeat en español type beat"]),
+    ("bossa", "Bossa nova", &["bossa nova type beat"], &["bossa nova type beat"]),
 ];
+
+/// En más búsquedas que esto ya es un artista grande.
+const MAX_APARICIONES: u32 = 10;
 
 /// Palabras que aparecen después de "type beat" y no son artistas.
 const NO_ARTISTA: &[&str] = &[
@@ -72,6 +76,10 @@ pub struct Descubiertos {
     pub generos: Vec<String>,
     pub fans_min: u64,
     pub fans_max: u64,
+    /// Deezer cuenta de menos en EE. UU.: ahí el máximo es más bajo.
+    pub fans_max_us: u64,
+    /// Países buscados (MX, US).
+    pub paises: Vec<String>,
 }
 
 fn path(dir: &Path) -> PathBuf {
@@ -80,9 +88,16 @@ fn path(dir: &Path) -> PathBuf {
 
 pub fn load(dir: &Path) -> Descubiertos {
     let mut d: Descubiertos = std::fs::read_to_string(path(dir)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-    if d.fans_max == 0 {
-        d.fans_min = 20_000;
-        d.fans_max = 1_500_000;
+    // Valores por defecto (y los de 4.4.0, que dejaban pasar artistas muy grandes)
+    if d.fans_max == 0 || d.fans_max == 1_500_000 {
+        d.fans_min = if d.fans_min == 0 { 20_000 } else { d.fans_min };
+        d.fans_max = 300_000;
+    }
+    if d.fans_max_us == 0 {
+        d.fans_max_us = 150_000;
+    }
+    if d.paises.is_empty() {
+        d.paises = vec!["MX".into(), "US".into()];
     }
     d
 }
@@ -102,10 +117,12 @@ fn http() -> reqwest::Client {
 }
 
 /// Sugerencias del autocompletado de YouTube para una búsqueda.
-async fn sugerencias(http: &reqwest::Client, q: &str) -> Vec<String> {
+async fn sugerencias(http: &reqwest::Client, q: &str, pais: &str) -> Vec<String> {
+    let hl = if pais == "MX" { "es" } else { "en" };
+    let gl = if pais == "MX" { "MX" } else { "US" };
     let Ok(r) = http
         .get("https://suggestqueries.google.com/complete/search")
-        .query(&[("client", "firefox"), ("ds", "yt"), ("q", q)])
+        .query(&[("client", "firefox"), ("ds", "yt"), ("q", q), ("hl", hl), ("gl", gl)])
         .send()
         .await
     else {
@@ -152,9 +169,24 @@ pub fn nombres_en(sugerencia: &str, semilla: &str) -> Vec<String> {
 }
 
 /// ¿"<nombre> type" sugiere "<nombre> type beat"? Confirma que la gente lo busca así.
-async fn se_busca(http: &reqwest::Client, nombre: &str) -> bool {
+async fn se_busca(http: &reqwest::Client, nombre: &str, pais: &str) -> bool {
     let want = format!("{nombre} type beat");
-    sugerencias(http, &format!("{nombre} type")).await.iter().any(|x| fold(x).starts_with(&want))
+    sugerencias(http, &format!("{nombre} type"), pais).await.iter().any(|x| fold(x).starts_with(&want))
+}
+
+/// Letras del nombre que se prueban para ver si es famoso: la mitad, entre 2 y el largo menos 1.
+pub fn letras_fama(nombre: &str) -> usize {
+    let n = nombre.chars().count();
+    ((n + 1) / 2).clamp(2, n.saturating_sub(1).max(2))
+}
+
+/// ¿Es famoso? Si con la mitad de las letras de su nombre YouTube ya lo completa, es un artista grande.
+async fn es_famoso(http: &reqwest::Client, nombre: &str, pais: &str) -> bool {
+    let corto: String = nombre.chars().take(letras_fama(nombre)).collect();
+    sugerencias(http, &corto, pais).await.iter().any(|x| {
+        let f = fold(x);
+        f == nombre || f.starts_with(&format!("{nombre} "))
+    })
 }
 
 struct Deezer {
@@ -205,68 +237,82 @@ async fn pais(http: &reqwest::Client, nombre: &str) -> String {
 pub type Avance<'a> = &'a (dyn Fn(u8, usize, usize, &str) + Send + Sync);
 
 /// Busca candidatos. `excluir` son los nombres (sin acentos) que ya están en el mapa o descartados.
-pub async fn buscar(generos: &[String], excluir: &[String], fans_min: u64, fans_max: u64, previos: &[Candidato], avance: Avance<'_>) -> Result<Vec<Candidato>> {
+pub struct Filtros<'a> {
+    pub generos: &'a [String],
+    pub paises: &'a [String],
+    pub fans_min: u64,
+    pub fans_max: u64,
+}
+
+pub async fn buscar(f: &Filtros<'_>, excluir: &[String], previos: &[Candidato], avance: Avance<'_>) -> Result<Vec<Candidato>> {
     let http = http();
-    // 1) Demanda: autocompletado de cada semilla, sola y con cada letra
-    let mut consultas: Vec<(String, String, String)> = Vec::new(); // (consulta, semilla, género)
-    for (clave, _, semillas) in GENEROS.iter().filter(|g| generos.iter().any(|x| x == g.0)) {
-        for s in semillas.iter() {
-            consultas.push((format!("{s} "), s.to_string(), clave.to_string()));
-            for c in 'a'..='z' {
-                consultas.push((format!("{s} {c}"), s.to_string(), clave.to_string()));
+    // 1) Demanda: autocompletado de cada semilla del país, sola y con cada letra
+    let mut consultas: Vec<(String, String, String, String)> = Vec::new(); // (consulta, semilla, género, país)
+    for (clave, _, us, mx) in GENEROS.iter().filter(|g| f.generos.iter().any(|x| x == g.0)) {
+        for pais in f.paises {
+            let semillas = if pais == "MX" { mx } else { us };
+            for s in semillas.iter() {
+                consultas.push((format!("{s} "), s.to_string(), clave.to_string(), pais.clone()));
+                for c in 'a'..='z' {
+                    consultas.push((format!("{s} {c}"), s.to_string(), clave.to_string(), pais.clone()));
+                }
             }
         }
     }
     let total = consultas.len();
     let hechos = std::sync::atomic::AtomicUsize::new(0);
-    let resultados: Vec<(Vec<String>, String)> = stream::iter(consultas)
-        .map(|(q, semilla, genero)| {
+    let resultados: Vec<(Vec<String>, String, String)> = stream::iter(consultas)
+        .map(|(q, semilla, genero, pais)| {
             let http = &http;
             let hechos = &hechos;
             async move {
-                let s = sugerencias(http, &q).await;
+                let s = sugerencias(http, &q, &pais).await;
                 let n = hechos.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
                 if n % 10 == 0 || n == total {
                     avance(1, n, total, "Leyendo lo que la gente busca en YouTube");
                 }
                 tokio::time::sleep(Duration::from_millis(60)).await;
-                (s.iter().flat_map(|x| nombres_en(x, &semilla)).collect::<Vec<_>>(), genero)
+                (s.iter().flat_map(|x| nombres_en(x, &semilla)).collect::<Vec<_>>(), genero, pais)
             }
         })
         .buffer_unordered(4)
         .collect()
         .await;
 
-    let mut conteo: HashMap<String, (u32, Vec<String>)> = HashMap::new();
-    for (nombres, genero) in resultados {
+    // nombre → (apariciones, géneros, país de las búsquedas donde apareció)
+    let mut conteo: HashMap<String, (u32, Vec<String>, String)> = HashMap::new();
+    for (nombres, genero, pais) in resultados {
         for n in nombres {
-            let e = conteo.entry(n).or_insert((0, vec![]));
+            let e = conteo.entry(n).or_insert((0, vec![], pais.clone()));
             e.0 += 1;
             if !e.1.contains(&genero) {
                 e.1.push(genero.clone());
             }
         }
     }
-    let mut nombres: Vec<(String, u32, Vec<String>)> =
-        conteo.into_iter().filter(|(n, _)| !excluir.contains(n)).map(|(n, (c, g))| (n, c, g)).collect();
+    let mut nombres: Vec<(String, u32, Vec<String>, String)> = conteo
+        .into_iter()
+        .filter(|(n, (c, _, _))| !excluir.contains(n) && *c <= MAX_APARICIONES)
+        .map(|(n, (c, g, p))| (n, c, g, p))
+        .collect();
     nombres.sort_by(|a, b| b.1.cmp(&a.1));
     nombres.truncate(250);
 
-    // Confirmar que se busca "<nombre> type beat"
+    // Confirmar que se busca "<nombre> type beat" y sacar a los famosos
     let total = nombres.len();
     let hechos = std::sync::atomic::AtomicUsize::new(0);
-    let confirmados: Vec<(String, u32, Vec<String>)> = stream::iter(nombres)
-        .map(|(n, c, g)| {
+    let confirmados: Vec<(String, u32, Vec<String>, String)> = stream::iter(nombres)
+        .map(|(n, c, g, p)| {
             let http = &http;
             let hechos = &hechos;
             async move {
-                let ok = se_busca(http, &n).await;
+                let ok = se_busca(http, &n, &p).await && !es_famoso(http, &n, &p).await;
                 let k = hechos.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
                 if k % 5 == 0 || k == total {
-                    avance(1, k, total, "Confirmando que se busca \"type beat\" de cada uno");
+                    avance(1, k, total, "Confirmando la demanda y sacando a los famosos");
                 }
                 tokio::time::sleep(Duration::from_millis(60)).await;
-                ok.then_some((n, c, g))
+                ok.then_some((n, c, g, p))
             }
         })
         .buffer_unordered(4)
@@ -277,7 +323,7 @@ pub async fn buscar(generos: &[String], excluir: &[String], fans_min: u64, fans_
     // 2) Tamaño en Deezer (de a uno: Deezer permite unas 50 consultas cada 5 segundos)
     let mut out: Vec<Candidato> = Vec::new();
     let total = confirmados.len();
-    for (i, (n, c, g)) in confirmados.into_iter().enumerate() {
+    for (i, (n, c, g, _)) in confirmados.into_iter().enumerate() {
         avance(2, i + 1, total, "Midiendo el tamaño en Deezer");
         if let Some(d) = deezer(&http, &n).await {
             let previo = previos.iter().find(|p| fold(&p.name) == fold(&d.name));
@@ -296,7 +342,8 @@ pub async fn buscar(generos: &[String], excluir: &[String], fans_min: u64, fans_
     }
 
     // 3) País, solo de los que están en el rango (MusicBrainz pide una consulta por segundo)
-    let en_rango: Vec<usize> = out.iter().enumerate().filter(|(_, c)| c.fans >= fans_min && c.fans <= fans_max && c.country.is_empty()).map(|(i, _)| i).collect();
+    // (con el tope más alto: el de EE. UU. se aplica cuando se sabe el país)
+    let en_rango: Vec<usize> = out.iter().enumerate().filter(|(_, c)| c.fans >= f.fans_min && c.fans <= f.fans_max && c.country.is_empty()).map(|(i, _)| i).collect();
     let total = en_rango.len();
     for (k, i) in en_rango.into_iter().enumerate() {
         avance(3, k + 1, total, "Buscando el país de cada uno");
@@ -304,13 +351,22 @@ pub async fn buscar(generos: &[String], excluir: &[String], fans_min: u64, fans_
         tokio::time::sleep(Duration::from_millis(1100)).await;
     }
 
+    // Solo los países elegidos (los de país desconocido quedan, la interfaz los muestra aparte)
+    out.retain(|c| c.country.is_empty() || f.paises.contains(&c.country));
     out.sort_by(|a, b| b.apariciones.cmp(&a.apariciones).then(b.fans.cmp(&a.fans)));
     Ok(out)
 }
 
 #[cfg(test)]
 mod pruebas {
-    use super::nombres_en;
+    use super::{letras_fama, nombres_en};
+
+    #[test]
+    fn letras_para_la_fama() {
+        assert_eq!(letras_fama("don toliver"), 6);
+        assert_eq!(letras_fama("sza"), 2);
+        assert_eq!(letras_fama("lil baby"), 4);
+    }
 
     #[test]
     fn saca_artistas_de_las_sugerencias() {

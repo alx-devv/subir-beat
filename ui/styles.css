@@ -494,5 +494,5 @@ details.map-extra summary { cursor: pointer; color: var(--ink-2); }
 .dem { display: inline-flex; gap: 2px; }
 .dem i { width: 6px; height: 12px; border-radius: 2px; background: var(--line-2); }
 .dem i.on { background: var(--ink); }
-#descGeneros .chip.on, #descPais .chip.on, #descFuera.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+#descGeneros .chip.on, #descPaises .chip.on, #descPais .chip.on, #descFuera.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .desc-form .help { margin-top: 10px; }
