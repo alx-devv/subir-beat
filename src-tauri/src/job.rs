@@ -34,6 +34,8 @@ pub struct BeatInput {
     pub mp3: String,
     pub visual: String,
     pub thumbnail: String,
+    /// Prueba de miniaturas de YouTube ("Probar y comparar"): las 3 elegidas, la principal primero.
+    pub thumbs_prueba: Vec<String>,
     /// public | unlisted | scheduled (vacío = el de Ajustes)
     pub yt_privacy: String,
     /// Fecha programada en UTC (RFC 3339) y en segundos, para validarla.
@@ -72,6 +74,8 @@ pub struct Job {
     pub video: String,
     pub thumbnail: String,
     pub thumbnail_note: String,
+    /// Copias de las 3 miniaturas de la prueba en la carpeta del beat (nombre - miniatura 1.jpg, 2, 3).
+    pub thumbs_prueba: Vec<String>,
     pub web_image: String,
     pub web_image_bytes: u64,
     /// Portada (GIF original) y miniatura WebP ya subidas a R2, como direcciones de la tienda.
@@ -806,6 +810,21 @@ async fn step_youtube(ctx: &Arc<Ctx>, settings: &Settings, input: &BeatInput, ou
     } else {
         (String::new(), "YouTube elige la miniatura del video".into())
     };
+    // Prueba de miniaturas: las 3 elegidas quedan en la carpeta del beat para subirlas en Studio.
+    let mut prueba = Vec::new();
+    if input.thumbs_prueba.len() >= 2 {
+        let nombre = safe_dir_name(input.name.trim());
+        for (i, p) in input.thumbs_prueba.iter().take(3).enumerate() {
+            let origen = Path::new(p);
+            if !origen.exists() {
+                continue;
+            }
+            let destino = out_dir.join(format!("{nombre} - miniatura {}.{}", i + 1, media::ext(origen)));
+            std::fs::copy(origen, &destino).with_context(|| format!("No se pudo guardar la miniatura {}", i + 1))?;
+            prueba.push(destino.to_string_lossy().to_string());
+        }
+    }
+    ctx.update(move |j| j.thumbs_prueba = prueba).await;
     let txt = format!("TÍTULO\n{title}\n\nDESCRIPCIÓN\n{description}\n\nTAGS\n{tags}\n");
     std::fs::write(out_dir.join("youtube.txt"), txt)?;
     {

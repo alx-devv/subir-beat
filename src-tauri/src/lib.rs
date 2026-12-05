@@ -510,6 +510,29 @@ async fn preflight(app: AppHandle, input: BeatInput) -> Res<Preflight> {
     Ok(Preflight { exists, product_url: format!("{store}/beats/{handle}") })
 }
 
+#[derive(Serialize)]
+struct Fotograma {
+    p: String,
+    t: f64,
+}
+
+/// Fotogramas al azar para la prueba de miniaturas, lejos de los bloqueados (`evitar`, en segundos).
+#[tauri::command]
+async fn thumb_azar(app: AppHandle, visual: String, cantidad: usize, evitar: Vec<f64>) -> Res<Vec<Fotograma>> {
+    let dir = app.path().app_cache_dir().map_err(err)?.join("miniaturas");
+    let v = std::path::Path::new(&visual);
+    let dur = media::duration_secs(v).await.unwrap_or(0.0).max(0.1);
+    let tiempos = media::tiempos_al_azar(dur, cantidad.clamp(1, 3), &evitar);
+    let fotos = media::fotogramas(v, &dir, &tiempos).await.map_err(|e| format!("{e:#}"))?;
+    Ok(fotos.into_iter().zip(tiempos).map(|(p, t)| Fotograma { p: p.to_string_lossy().to_string(), t }).collect())
+}
+
+/// Momento (en segundos) de cada fotograma de la primera tanda: 25, 50 y 75 % del video.
+#[tauri::command]
+async fn duracion_visual(visual: String) -> Res<f64> {
+    Ok(media::duration_secs(std::path::Path::new(&visual)).await.unwrap_or(0.0))
+}
+
 /// Fotogramas para elegir la miniatura de YouTube.
 #[tauri::command]
 async fn thumb_candidates(app: AppHandle, visual: String, seed: u32) -> Res<Vec<String>> {
@@ -677,6 +700,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             guardar_miniatura,
+            thumb_azar,
+            duracion_visual,
             get_settings,
             save_settings,
             test_connections,

@@ -1,3 +1,9 @@
+Versión 4.3.0
+- Prueba de miniaturas (solo con video): 3 miniaturas para el "Probar y comparar" de YouTube. Tocá una para que sea la principal (la que se sube con el video) y bloqueá con el candado las que te gustan: "Otros fotogramas" cambia solo las desbloqueadas, con momentos al azar del video.
+- Al publicar, las 3 quedan en la carpeta del beat (nombre - miniatura 1, 2 y 3) y la pantalla final las muestra con "Mostrar en carpeta" y los pasos para Studio.
+- Con una foto queda una sola miniatura, como antes.
+- Actualizaciones: además de al abrir, busca versión nueva al volver a la ventana (como mucho una vez por hora). Si se está subiendo un beat, avisa cuando termina.
+
 Versión 4.2.2
 - El buscador de Solo YouTube ahora lista todos los beats de la tienda (necesita actualizar el archivo de la tienda que viene en el zip). Si la tienda no responde, muestra los subidos con esta app.
 - Al elegir un beat queda vinculado por su dirección exacta en la tienda, aunque el nombre se escriba distinto.

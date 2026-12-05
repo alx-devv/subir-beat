@@ -293,6 +293,73 @@ pub async fn thumb_candidates(visual: &Path, out_dir: &Path, seed: u32) -> Resul
     Ok(out)
 }
 
+/// Momentos al azar del video para miniaturas, separados entre sí y de los de `evitar`
+/// (los fotogramas bloqueados). Si el video es corto y no entran separados, se relaja la distancia.
+pub fn tiempos_al_azar(dur: f64, cantidad: usize, evitar: &[f64]) -> Vec<f64> {
+    let mut b = [0u8; 8];
+    getrandom::getrandom(&mut b).ok();
+    let mut x = u64::from_le_bytes(b) | 1;
+    let mut azar = move || {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        (x >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let (ini, fin) = (dur * 0.03, (dur * 0.97).max(dur * 0.03 + 0.01));
+    let mut sep = (dur * 0.08).max(1.0);
+    let mut out: Vec<f64> = Vec::new();
+    let mut intentos = 0;
+    while out.len() < cantidad {
+        let t = ini + azar() * (fin - ini);
+        let lejos = evitar.iter().chain(out.iter()).all(|o| (o - t).abs() >= sep);
+        if lejos {
+            out.push(t);
+        }
+        intentos += 1;
+        if intentos % 200 == 0 {
+            sep /= 2.0;
+        }
+        if intentos > 5000 {
+            out.push(t);
+        }
+    }
+    out
+}
+
+/// Fotogramas de esos momentos, con el armado del video (cuadrado al centro y franjas negras), 1280x720.
+pub async fn fotogramas(visual: &Path, out_dir: &Path, tiempos: &[f64]) -> Result<Vec<PathBuf>> {
+    std::fs::create_dir_all(out_dir)?;
+    let filter = "scale=720:720:force_original_aspect_ratio=increase,crop=720:720,setsar=1,pad=1280:720:280:0:black";
+    let mut out = Vec::new();
+    for t in tiempos {
+        let path = out_dir.join(format!("miniatura_{:x}_{}.jpg", crate::job::now(), (t * 1000.0) as u64));
+        let mut c = command();
+        c.args(["-hide_banner", "-loglevel", "error", "-y", "-ss"]).arg(format!("{t:.2}"));
+        c.arg("-i").arg(visual).arg("-frames:v").arg("1").arg("-vf").arg(filter).arg("-q:v").arg("3").arg(&path);
+        let st = c.stdout(Stdio::null()).stderr(Stdio::piped()).output().await.context("No se pudo ejecutar ffmpeg")?;
+        if !st.status.success() || !path.exists() {
+            bail!("No se pudo sacar un fotograma: {}", String::from_utf8_lossy(&st.stderr).trim());
+        }
+        out.push(path);
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod azar {
+    #[test]
+    fn separados_y_dentro_del_video() {
+        let v = super::tiempos_al_azar(60.0, 3, &[30.0]);
+        assert_eq!(v.len(), 3);
+        for t in &v {
+            assert!(*t >= 1.8 && *t <= 58.2);
+            assert!((t - 30.0).abs() >= 4.8, "{v:?}");
+        }
+        // Un video cortísimo igual devuelve 3
+        assert_eq!(super::tiempos_al_azar(0.5, 3, &[0.2, 0.3]).len(), 3);
+    }
+}
+
 #[cfg(test)]
 mod miniaturas {
     #[tokio::test]

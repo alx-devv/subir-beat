@@ -187,6 +187,7 @@ function readInput() {
     moods: [...state.chips.mood],
     instruments: [...state.chips.instr],
     ...state.slots,
+    thumbs_prueba: pruebaOrdenada(),
     ...publishFields(),
     solo_youtube: state.solo,
     solo_slug: state.solo && state.soloPick && state.soloPick.name === $("#f-name").value.trim() ? state.soloPick.slug : "",
@@ -430,7 +431,7 @@ function setSlot(slot, path, silent) {
   if (slot === "mp3") loadAudio(path);
   if (slot === "thumbnail") loadThumbInfo(path);
   if (slot === "wav" && path && !silent) detectFromWav(path);
-  if (slot === "visual") { stopPreview(); loadCandidates(0); }
+  if (slot === "visual") { stopPreview(); loadCandidates(); }
   if (!silent) changed();
 }
 
@@ -644,43 +645,102 @@ const refreshPreview = debounce(async () => {
 
 /* ---------- miniatura: fotogramas para elegir ---------- */
 
-let thumbSeed = 0;
-async function loadCandidates(seed) {
-  thumbSeed = seed;
+// Con un video hay 3 lugares (las 3 de la prueba "Probar y comparar" de YouTube). Cada uno se puede
+// bloquear: "Otros fotogramas" cambia solo los que no están bloqueados. La principal se sube con el video.
+// Con una foto hay una sola miniatura y no hay prueba.
+state.prueba = [];        // [{ p, t, lock }]
+state.principal = 0;
+let thumbSeq = 0;
+
+async function loadCandidates() {
+  const seq = ++thumbSeq;
   const vis = state.slots.visual;
   const box = $("#thumbPick"), grid = $("#thumbGrid");
+  state.prueba = [];
+  state.principal = 0;
   if (!vis) { box.hidden = true; setThumb(""); return; }
   grid.classList.add("loading");
-  let list = [];
-  try { list = await invoke("thumb_candidates", { visual: vis, seed }); } catch (e) { toast(String(e)); }
-  if (state.slots.visual !== vis || thumbSeed !== seed) return;
+  let list = [], dur = 0;
+  try {
+    list = await invoke("thumb_candidates", { visual: vis, seed: 0 });
+    if (list.length > 1) dur = await invoke("duracion_visual", { visual: vis });
+  } catch (e) { toast(String(e)); }
+  if (state.slots.visual !== vis || seq !== thumbSeq) return;
   grid.classList.remove("loading");
-  grid.innerHTML = "";
-  // Con una foto hay una sola opción: no hace falta elegir.
   box.hidden = list.length < 2;
-  list.forEach((p, i) => {
+  if (list.length < 2) { renderPrueba(); setThumb(list[0] || ""); return; }
+  const f = [0.25, 0.5, 0.75];
+  state.prueba = list.slice(0, 3).map((p, i) => ({ p, t: dur * f[i], lock: false }));
+  renderPrueba();
+  setThumb(state.prueba[0].p);
+}
+
+function renderPrueba() {
+  const grid = $("#thumbGrid");
+  grid.innerHTML = "";
+  state.prueba.forEach((s, i) => {
+    const wrap = el("div", "slot");
     const b = el("button");
     b.type = "button";
-    b.setAttribute("role", "radio");
-    b.setAttribute("aria-label", `Fotograma ${i + 1}`);
+    b.className = "pick";
+    b.setAttribute("aria-pressed", String(i === state.principal));
+    b.setAttribute("aria-label", `Miniatura ${i + 1}${i === state.principal ? ", principal" : ""}`);
+    b.title = "Usar como principal (la que se sube con el video)";
     const img = el("img");
-    img.src = `${src(p)}?v=${Date.now()}`;
+    img.src = `${src(s.p)}?v=${thumbSeq}`;
     img.alt = "";
     b.append(img);
-    b.dataset.p = p;
-    b.addEventListener("click", () => setThumb(p));
-    grid.append(b);
+    if (i === state.principal) b.append(el("span", "badge", "Principal"));
+    b.addEventListener("click", () => { state.principal = i; renderPrueba(); setThumb(s.p); });
+    const l = el("button");
+    l.type = "button";
+    l.className = "lock" + (s.lock ? " on" : "");
+    l.setAttribute("aria-pressed", String(s.lock));
+    l.setAttribute("aria-label", s.lock ? "Desbloquear" : "Bloquear");
+    l.title = s.lock ? "Bloqueada: no cambia con Otros fotogramas" : "Bloquear para que no cambie";
+    l.innerHTML = s.lock
+      ? '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>'
+      : '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 5.6-1.5"/></svg>';
+    l.addEventListener("click", () => { s.lock = !s.lock; renderPrueba(); });
+    wrap.append(b, l);
+    grid.append(wrap);
   });
-  setThumb(list[Math.floor((list.length - 1) / 2)] || "");
+  const libres = state.prueba.filter((s) => !s.lock).length;
+  $("#moreThumbs").disabled = state.prueba.length > 0 && libres === 0;
+  $("#moreThumbs").title = libres === 0 ? "Las 3 están bloqueadas" : "";
+}
+
+/** Las 3 de la prueba, con la principal primero. */
+function pruebaOrdenada() {
+  if (state.prueba.length < 2) return [];
+  const p = state.prueba[state.principal] || state.prueba[0];
+  return [p.p, ...state.prueba.filter((s) => s !== p).map((s) => s.p)];
+}
+
+async function otrosFotogramas() {
+  const vis = state.slots.visual;
+  const libres = state.prueba.map((s, i) => (s.lock ? -1 : i)).filter((i) => i >= 0);
+  if (!vis || !libres.length) return;
+  const seq = thumbSeq;
+  const grid = $("#thumbGrid");
+  libres.forEach((i) => grid.children[i]?.classList.add("loading"));
+  let nuevos = [];
+  try {
+    nuevos = await invoke("thumb_azar", { visual: vis, cantidad: libres.length, evitar: state.prueba.filter((s) => s.lock).map((s) => s.t) });
+  } catch (e) { toast(String(e)); }
+  if (state.slots.visual !== vis || seq !== thumbSeq) return;
+  nuevos.forEach((n, k) => { state.prueba[libres[k]] = { p: n.p, t: n.t, lock: false }; });
+  thumbSeq++;
+  renderPrueba();
+  setThumb(state.prueba[state.principal].p);
 }
 
 function setThumb(p) {
   state.slots.thumbnail = p;
-  $$("#thumbGrid button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.p === p)));
   loadThumbInfo(p);
   refreshPreview();
 }
-$("#moreThumbs").addEventListener("click", () => loadCandidates(thumbSeed + 1));
+$("#moreThumbs").addEventListener("click", otrosFotogramas);
 $("#saveThumbPick").addEventListener("click", () => guardarMiniatura(state.slots.thumbnail, $("#f-name").value));
 
 /* ---------- publicar ---------- */
@@ -808,6 +868,18 @@ function renderJob() {
     $("#ytNote").textContent = j.yt_note || "";
     $("#thumbNote").hidden = !j.thumbnail_note;
     $("#thumbNote").textContent = j.thumbnail_note ? `Miniatura: ${j.thumbnail_note}` : "";
+    const pr = j.thumbs_prueba || [];
+    $("#pruebaBox").hidden = pr.length < 2;
+    $("#pruebaGrid").innerHTML = "";
+    pr.forEach((p, i) => {
+      const d = el("div", "slot");
+      const img = el("img");
+      img.src = `${src(p)}?v=${j.created}`;
+      img.alt = `Miniatura ${i + 1}`;
+      d.append(img);
+      if (i === 0) d.append(el("span", "badge", "Principal"));
+      $("#pruebaGrid").append(d);
+    });
   }
 }
 
@@ -860,6 +932,8 @@ async function guardarMiniatura(origen, beat) {
     toast("Miniatura guardada");
   } catch (err) { toast(String(err)); }
 }
+
+$("#pruebaCarpeta").addEventListener("click", () => { const p = state.job?.thumbs_prueba?.[0]; if (p) T.opener.revealItemInDir(p); });
 
 $("#revealVideo").addEventListener("click", () => { if (state.job?.video) T.opener.revealItemInDir(state.job.video); });
 $("#copyYtLink").addEventListener("click", async () => {
@@ -987,16 +1061,28 @@ $("#ytConnBtn").addEventListener("click", async () => {
 
 /* ---------- actualizaciones ---------- */
 
+// Busca versión nueva al abrir y cada vez que volvés a la ventana (como mucho una vez por hora).
+// Si se está subiendo un beat, espera a que termine para mostrar el aviso. "Más tarde" lo calla hasta reabrir la app.
+let updUltima = 0, updCallada = false, updPendiente = null;
+window.addEventListener("focus", () => { if (Date.now() - updUltima > 3600000) checkUpdate(false); });
+function mostrarUpd(u) {
+  if (state.job?.running) { updPendiente = u; return; }
+  updPendiente = null;
+  $("#updText").innerHTML = "";
+  $("#updText").append("Versión nueva: ", el("b", null, u.version));
+  if (u.notes) $("#upd").title = u.notes;
+  $("#upd").hidden = false;
+}
+
 async function checkUpdate(manual) {
+  updUltima = Date.now();
+  if (!manual && updCallada) return;
   const btn = $("#updBtn");
   if (manual) { btn.disabled = true; btn.textContent = "Buscando…"; }
   try {
     const u = await invoke("check_update");
     if (u) {
-      $("#updText").innerHTML = "";
-      $("#updText").append("Hay una versión nueva: ", el("b", null, u.version));
-      if (u.notes) $("#upd").title = u.notes;
-      $("#upd").hidden = false;
+      mostrarUpd(u);
       if (manual) $("#verText").textContent = `Subir Beat ${state.version} · Hay una versión nueva: ${u.version}`;
     } else if (manual) {
       $("#verText").textContent = `Subir Beat ${state.version} · Al día`;
@@ -1008,7 +1094,7 @@ async function checkUpdate(manual) {
 }
 
 $("#updBtn").addEventListener("click", () => checkUpdate(true));
-$("#updLater").addEventListener("click", () => ($("#upd").hidden = true));
+$("#updLater").addEventListener("click", () => { $("#upd").hidden = true; updCallada = true; });
 $("#updInstall").addEventListener("click", async () => {
   const b = $("#updInstall");
   b.disabled = true;
@@ -1646,7 +1732,7 @@ async function main() {
 
   await T.event.listen("trabajo", (e) => {
     if (state.job && e.payload.handle === state.job.handle) { state.job = e.payload; renderJob(); }
-    if (!e.payload.running) renderRecent();
+    if (!e.payload.running) { renderRecent(); if (updPendiente) mostrarUpd(updPendiente); }
   });
   await T.event.listen("avance", (e) => onProgress(e.payload));
   await T.event.listen("actualizacion", (e) => { $("#updInstall").textContent = `Descargando ${Math.round(e.payload * 100)}%`; });
