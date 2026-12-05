@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 pub const CUOTA_DIARIA: u32 = 10_000;
 /// Una medición gasta dos search.list (100 unidades cada una) más las consultas de videos y canales.
 pub const COSTO_MEDICION: u32 = 202;
+/// La medición liviana de Descubrir: una sola búsqueda más videos y canales.
+pub const COSTO_LIGERA: u32 = 102;
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(default)]

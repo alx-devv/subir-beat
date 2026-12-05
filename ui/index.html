@@ -219,6 +219,12 @@
         </div>
       </header>
 
+      <div class="seg map-tabs" role="radiogroup" aria-label="Sección del mapa">
+        <button type="button" role="radio" aria-checked="true" data-tab="mapa">Mi mapa</button>
+        <button type="button" role="radio" aria-checked="false" data-tab="descubrir">Descubrir</button>
+      </div>
+
+      <div id="mapMain">
       <section class="asks" id="mapAsks" hidden></section>
 
       <div class="map-bar">
@@ -233,6 +239,31 @@
 
       <section class="card map-extra" id="mapUnmatched" hidden></section>
       <details class="card map-extra" id="mapDiscarded" hidden><summary></summary><div class="disc-list"></div></details>
+      </div>
+
+      <!-- DESCUBRIR: artistas intermedios que la gente busca como "type beat" y con lugar -->
+      <div id="mapDesc" hidden>
+        <section class="card desc-form">
+          <p class="cap">Géneros</p>
+          <div class="chips" id="descGeneros"></div>
+          <div class="desc-row">
+            <label class="field desc-fans"><span>Fans en Deezer, desde</span><input id="descMin" inputmode="numeric"></label>
+            <label class="field desc-fans"><span>hasta</span><input id="descMax" inputmode="numeric"></label>
+            <button type="button" class="btn accent small" id="descBuscar">Buscar artistas</button>
+          </div>
+          <p class="help">Buscar no gasta cuota: lee el autocompletado de YouTube, los fans en Deezer y el país en MusicBrainz. Tarda unos minutos.</p>
+          <p class="desc-prog" id="descProg" aria-live="polite" hidden></p>
+        </section>
+
+        <div class="map-bar desc-bar" id="descBar" hidden>
+          <div class="chips" id="descPais" role="group" aria-label="País"></div>
+          <button type="button" class="chip" id="descFuera" aria-pressed="false">Mostrar fuera de rango</button>
+          <button type="button" class="btn ghost small" id="descMedir">Medir competencia</button>
+        </div>
+
+        <section class="card map-table desc-table" id="descTable" hidden></section>
+        <p class="map-legend" id="descLegend" hidden>Demanda = en cuántas búsquedas de YouTube aparece como "type beat". Competencia: <span class="bars b3"><i></i><i></i><i></i></span>Buena oportunidad<span class="bars b2"><i></i><i></i><i></i></span>Se puede<span class="bars b1"><i></i><i></i><i></i></span>Saturado<span class="bars b0"><i></i><i></i><i></i></span>Sin medir</p>
+      </div>
     </div>
   </main>
 

@@ -9,6 +9,7 @@ mod onda;
 mod tienda;
 mod youtube;
 mod artists;
+mod descubrir;
 
 use config::Settings;
 use job::{BeatInput, Job};
@@ -453,6 +454,158 @@ async fn artist_opportunity(app: AppHandle, name: String) -> Res<artists::Opport
     Ok(o)
 }
 
+// ---------- Descubrir artistas intermedios ----------
+
+#[derive(Serialize)]
+struct GeneroDesc {
+    id: &'static str,
+    nombre: &'static str,
+    prioritario: bool,
+}
+
+#[tauri::command]
+fn descubrir_get(app: AppHandle) -> serde_json::Value {
+    let d = descubrir::load(&data_dir(&app));
+    let generos: Vec<GeneroDesc> = descubrir::GENEROS.iter().enumerate().map(|(i, g)| GeneroDesc { id: g.0, nombre: g.1, prioritario: i < 5 }).collect();
+    serde_json::json!({ "datos": d, "generos": generos })
+}
+
+/// Nombres (sin acentos) que no tienen que volver a aparecer: los del mapa, sus alias y los descartados.
+fn ya_vistos(dir: &std::path::Path, d: &descubrir::Descubiertos) -> Vec<String> {
+    let s = artists::load(dir);
+    let mut v: Vec<String> = s
+        .artists
+        .iter()
+        .chain(s.discarded.iter())
+        .flat_map(|a| std::iter::once(a.name.clone()).chain(a.aliases.clone()))
+        .map(|n| artists::fold(&n))
+        .collect();
+    v.extend(d.descartados.iter().cloned());
+    v
+}
+
+/// Busca candidatos nuevos (gratis: autocompletado, Deezer y MusicBrainz). Avisa el avance con "descubrir".
+#[tauri::command]
+async fn descubrir_buscar(app: AppHandle, generos: Vec<String>, fans_min: u64, fans_max: u64) -> Res<descubrir::Descubiertos> {
+    use tauri::Emitter;
+    if generos.is_empty() {
+        return Err("Elegí al menos un género".into());
+    }
+    let dir = data_dir(&app);
+    let mut d = descubrir::load(&dir);
+    let excluir = ya_vistos(&dir, &d);
+    let a = app.clone();
+    let avance = move |fase: u8, hechos: usize, total: usize, msg: &str| {
+        let _ = a.emit("descubrir", serde_json::json!({ "fase": fase, "hechos": hechos, "total": total, "msg": msg }));
+    };
+    let nuevos = descubrir::buscar(&generos, &excluir, fans_min, fans_max, &d.candidatos, &avance).await.map_err(|e| format!("{e:#}"))?;
+    d.candidatos = nuevos;
+    d.buscado = now_secs();
+    d.generos = generos;
+    d.fans_min = fans_min;
+    d.fans_max = fans_max;
+    descubrir::save(&dir, &d).map_err(err)?;
+    Ok(d)
+}
+
+/// Guarda el rango de fans sin buscar de nuevo.
+#[tauri::command]
+fn descubrir_rango(app: AppHandle, fans_min: u64, fans_max: u64) -> Res<descubrir::Descubiertos> {
+    let dir = data_dir(&app);
+    let mut d = descubrir::load(&dir);
+    d.fans_min = fans_min;
+    d.fans_max = fans_max;
+    descubrir::save(&dir, &d).map_err(err)?;
+    Ok(d)
+}
+
+/// Mide la competencia de esos candidatos (1 búsqueda cada uno). Avisa cada resultado con "descubrir-opp".
+#[tauri::command]
+async fn descubrir_medir(app: AppHandle, nombres: Vec<String>) -> Res<String> {
+    use tauri::Emitter;
+    let key = config::get_secret(config::SECRET_YT_KEY).ok_or("Falta la clave de búsqueda de YouTube en Ajustes")?;
+    let dir = data_dir(&app);
+    let mut hechos = 0;
+    for n in &nombres {
+        let now = now_secs();
+        match artists::measure_lite(&key, n, now).await {
+            Ok(o) => {
+                let mut d = descubrir::load(&dir);
+                if let Some(c) = d.candidatos.iter_mut().find(|c| &c.name == n) {
+                    c.opp = Some(o.clone());
+                }
+                descubrir::save(&dir, &d).map_err(err)?;
+                cuota::gastar(&dir, now_secs(), cuota::COSTO_LIGERA);
+                let _ = app.emit("descubrir-opp", serde_json::json!({ "name": n, "opp": o }));
+                hechos += 1;
+            }
+            Err(e) => {
+                let m = format!("{e:#}");
+                if m.starts_with("CUOTA") {
+                    cuota::agotar(&dir, now_secs());
+                    return Ok(format!("Medidos {hechos} de {}. {}", nombres.len(), m.trim_start_matches("CUOTA: ")));
+                }
+                return Err(format!("{n}: {m}"));
+            }
+        }
+    }
+    Ok(format!("Medidos {hechos} artistas"))
+}
+
+/// Descarta un candidato: no vuelve a aparecer en Descubrir.
+#[tauri::command]
+fn descubrir_descartar(app: AppHandle, name: String) -> Res<descubrir::Descubiertos> {
+    let dir = data_dir(&app);
+    let mut d = descubrir::load(&dir);
+    let f = artists::fold(&name);
+    if !d.descartados.contains(&f) {
+        d.descartados.push(f.clone());
+    }
+    d.candidatos.retain(|c| artists::fold(&c.name) != f);
+    descubrir::save(&dir, &d).map_err(err)?;
+    Ok(d)
+}
+
+/// Suma un candidato al mapa, con su país, estilo y la medición si ya la tiene (no vuelve a gastar cuota).
+#[tauri::command]
+fn descubrir_agregar(app: AppHandle, name: String) -> Res<artists::Store> {
+    let dir = data_dir(&app);
+    let mut d = descubrir::load(&dir);
+    let c = d.candidatos.iter().find(|c| c.name == name).cloned().ok_or("Ese artista ya no está en la lista")?;
+    let mut s = artists::load(&dir);
+    if s.artists.iter().any(|a| artists::fold(&a.name) == artists::fold(&c.name)) {
+        return Err(format!("{} ya está en el mapa", c.name));
+    }
+    let g = c.generos.first().map(String::as_str).unwrap_or("");
+    let group = match g {
+        "rnb" => "rnb",
+        "trap" => "trap",
+        "hiphop" => "rap",
+        _ => "otro",
+    };
+    let estilo = c
+        .generos
+        .iter()
+        .filter_map(|g| descubrir::GENEROS.iter().find(|x| x.0 == g).map(|x| x.1))
+        .collect::<Vec<_>>()
+        .join(", ");
+    s.artists.push(artists::Artist {
+        id: artists::slug(&c.name),
+        name: c.name.clone(),
+        countries: if c.country.is_empty() { vec!["otro".into()] } else { vec![c.country.clone()] },
+        group: group.into(),
+        style: estilo,
+        level: format!("{} fans en Deezer", c.fans),
+        new: true,
+        opp: c.opp.clone(),
+        ..Default::default()
+    });
+    artists::save(&dir, &s).map_err(err)?;
+    d.candidatos.retain(|x| x.name != c.name);
+    descubrir::save(&dir, &d).map_err(err)?;
+    Ok(s)
+}
+
 /// Cuánta cuota de búsquedas de YouTube queda hoy y cuándo se renueva.
 #[tauri::command]
 fn cuota_get(app: AppHandle) -> cuota::Estado {
@@ -699,6 +852,12 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            descubrir_get,
+            descubrir_buscar,
+            descubrir_rango,
+            descubrir_medir,
+            descubrir_descartar,
+            descubrir_agregar,
             guardar_miniatura,
             thumb_azar,
             duracion_visual,

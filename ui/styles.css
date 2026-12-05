@@ -470,3 +470,29 @@ details.map-extra summary { cursor: pointer; color: var(--ink-2); }
 .prueba .cap-row { margin-bottom: 8px; }
 #moreThumbs:disabled { opacity: .45; cursor: default; }
 .thumb-hint { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+
+/* 4.4.0: Descubrir */
+.map-tabs { margin: 0 0 14px; }
+.desc-form { padding: 16px; margin-bottom: 14px; }
+.desc-form .chips { margin: 6px 0 12px; }
+.desc-row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.desc-fans { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.desc-fans input { width: 130px; }
+.desc-prog { margin: 10px 0 0; font-size: 12px; color: var(--ink-2); }
+.desc-bar { justify-content: space-between; }
+.drow { display: grid; grid-template-columns: minmax(160px, 1.6fr) .7fr .7fr .7fr .7fr 372px; gap: 12px; align-items: center; padding: 10px 16px; border-top: 0.5px solid var(--line); }
+.drow:first-child { border-top: 0; }
+.drow.head { font-size: 11px; color: var(--muted); padding-top: 12px; padding-bottom: 6px; }
+.drow.fuera { opacity: .5; }
+.drow .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.drow .who img { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: var(--line); flex: none; }
+.drow .who b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drow .who small { display: block; color: var(--muted); font-size: 11px; }
+.drow .num { font-variant-numeric: tabular-nums; }
+.drow .acts { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.drow .acts .btn { padding: 4px 10px; }
+.dem { display: inline-flex; gap: 2px; }
+.dem i { width: 6px; height: 12px; border-radius: 2px; background: var(--line-2); }
+.dem i.on { background: var(--ink); }
+#descGeneros .chip.on, #descPais .chip.on, #descFuera.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.desc-form .help { margin-top: 10px; }

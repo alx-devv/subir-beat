@@ -1,3 +1,8 @@
+Versión 4.4.0
+- Mapa de artistas → Descubrir: busca artistas intermedios que la gente busca como "type beat" (autocompletado de YouTube), con su tamaño (fans en Deezer) y país (MusicBrainz), sin gastar cuota. Elegís géneros y rango de fans; filtrás por México, EE. UU. o los dos.
+- "Medir competencia" mide solo los que elijas, con 1 búsqueda por artista (la mitad de cuota que antes) y te avisa cuánto va a gastar.
+- En cada candidato: Spotify y YouTube Music para ver los oyentes mensuales, Agregar al mapa y Descartar (no vuelve a aparecer).
+
 Versión 4.3.0
 - Prueba de miniaturas (solo con video): 3 miniaturas para el "Probar y comparar" de YouTube. Tocá una para que sea la principal (la que se sube con el video) y bloqueá con el candado las que te gustan: "Otros fotogramas" cambia solo las desbloqueadas, con momentos al azar del video.
 - Al publicar, las 3 quedan en la carpeta del beat (nombre - miniatura 1, 2 y 3) y la pantalla final las muestra con "Mostrar en carpeta" y los pasos para Studio.

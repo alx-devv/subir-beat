@@ -352,6 +352,56 @@ pub async fn measure(api_key: &str, artist: &str, now: u64) -> Result<Opportunit
     Ok(score(demand, recent30, big, channel_ids.len(), median_views, samples, now))
 }
 
+/// Medición liviana para Descubrir: 1 sola búsqueda (los subidos el último mes) más videos y canales.
+/// La demanda ya viene confirmada por el autocompletado. Gasta ~102 unidades.
+pub async fn measure_lite(api_key: &str, artist: &str, now: u64) -> Result<Opportunity> {
+    let key = api_key.trim();
+    if key.is_empty() {
+        bail!("Falta la clave de búsqueda de YouTube en Ajustes");
+    }
+    let http = reqwest::Client::new();
+    let base = "https://www.googleapis.com/youtube/v3";
+    let since = rfc3339(now.saturating_sub(30 * 86400));
+    let recent = get_json(
+        &http,
+        &format!("{base}/search"),
+        &[("part", "snippet".into()), ("type", "video".into()), ("q", format!("{artist} type beat")), ("maxResults", "50".into()), ("publishedAfter", since), ("key", key.into())],
+    )
+    .await?;
+    let items = recent["items"].as_array().cloned().unwrap_or_default();
+    let recent30 = items.len() as u32 + if recent["nextPageToken"].is_string() { 50 } else { 0 };
+    let video_ids: Vec<String> = items.iter().take(20).filter_map(|i| i.pointer("/id/videoId").and_then(|v| v.as_str()).map(String::from)).collect();
+    let channel_ids: Vec<String> = items.iter().take(10).filter_map(|i| i.pointer("/snippet/channelId").and_then(|v| v.as_str()).map(String::from)).collect();
+
+    let mut views: Vec<u64> = Vec::new();
+    if !video_ids.is_empty() {
+        let v = get_json(&http, &format!("{base}/videos"), &[("part", "statistics".into()), ("id", video_ids.join(",")), ("key", key.into())]).await?;
+        for it in v["items"].as_array().cloned().unwrap_or_default() {
+            views.push(it.pointer("/statistics/viewCount").and_then(|x| x.as_str()).and_then(|x| x.parse().ok()).unwrap_or(0));
+        }
+    }
+    views.sort_unstable();
+    let median_views = views.get(views.len() / 2).copied().unwrap_or(0);
+
+    let mut big = 0usize;
+    if !channel_ids.is_empty() {
+        let mut uniq = channel_ids.clone();
+        uniq.sort();
+        uniq.dedup();
+        let c = get_json(&http, &format!("{base}/channels"), &[("part", "statistics".into()), ("id", uniq.join(",")), ("key", key.into())]).await?;
+        let big_ids: Vec<String> = c["items"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .filter(|ch| ch.pointer("/statistics/subscriberCount").and_then(|x| x.as_str()).and_then(|x| x.parse::<u64>().ok()).unwrap_or(0) >= 50_000)
+            .filter_map(|ch| ch["id"].as_str().map(String::from))
+            .collect();
+        big = channel_ids.iter().filter(|id| big_ids.contains(id)).count();
+    }
+    Ok(score(true, recent30, big, channel_ids.len(), median_views, views.len() as u32, now))
+}
+
 pub fn score(demand: bool, recent30: u32, big: usize, top: usize, median_views: u64, samples: u32, now: u64) -> Opportunity {
     let big_share = if top == 0 { 0.0 } else { big as f32 / top as f32 };
     let recent_txt = if recent30 >= 100 { "más de 100".to_string() } else { recent30.to_string() };

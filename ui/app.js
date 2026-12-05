@@ -966,7 +966,7 @@ async function loadSettings() {
   state.settings = v.settings;
   state.ytConnected = v.yt_connected;
   state.version = v.version;
-  state.view = v;
+  state.conexion = v;
   return v;
 }
 
@@ -1584,6 +1584,216 @@ $("#probeQ").addEventListener("input", (e) => {
 });
 $("#probeForm").addEventListener("submit", (e) => { e.preventDefault(); probeSearch(); });
 
+/* ---------- Descubrir: artistas intermedios ---------- */
+
+const descUI = { tab: "mapa", generos: null, pais: "", fuera: false, buscando: false, midiendo: false, datos: null, lista: [] };
+
+$$(".map-tabs button").forEach((b) => b.addEventListener("click", () => {
+  descUI.tab = b.dataset.tab;
+  $$(".map-tabs button").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
+  $("#mapMain").hidden = descUI.tab !== "mapa";
+  $("#mapDesc").hidden = descUI.tab !== "descubrir";
+  $(".map-actions").hidden = descUI.tab !== "mapa";
+  if (descUI.tab === "descubrir") loadDescubrir();
+}));
+
+const nfans = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(".", ",")} M` : n >= 1e3 ? `${Math.round(n / 1e3)} mil` : String(n || 0));
+const numero = (v) => parseInt(String(v).replace(/\D/g, ""), 10) || 0;
+
+async function loadDescubrir() {
+  let r;
+  try { r = await invoke("descubrir_get"); } catch (e) { toast(String(e)); return; }
+  descUI.datos = r.datos;
+  descUI.lista = r.generos;
+  if (!descUI.generos) {
+    descUI.generos = new Set(r.datos.generos?.length ? r.datos.generos : r.generos.filter((g) => g.prioritario).map((g) => g.id));
+  }
+  $("#descMin").value = r.datos.fans_min.toLocaleString("es-AR");
+  $("#descMax").value = r.datos.fans_max.toLocaleString("es-AR");
+  renderDescubrir();
+}
+
+function renderDescGeneros() {
+  const box = $("#descGeneros");
+  box.innerHTML = "";
+  for (const g of descUI.lista) {
+    const b = el("button", `chip${descUI.generos.has(g.id) ? " on" : ""}`, g.nombre);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(descUI.generos.has(g.id)));
+    b.title = g.prioritario ? "Prioritario" : "Secundario";
+    b.disabled = descUI.buscando;
+    b.addEventListener("click", () => {
+      descUI.generos.has(g.id) ? descUI.generos.delete(g.id) : descUI.generos.add(g.id);
+      renderDescGeneros();
+    });
+    box.append(b);
+  }
+}
+
+function enRango(c) {
+  const d = descUI.datos;
+  return c.fans >= d.fans_min && c.fans <= d.fans_max;
+}
+
+function descVisibles() {
+  const d = descUI.datos;
+  if (!d) return [];
+  return d.candidatos.filter((c) => (descUI.fuera || enRango(c)) && (!descUI.pais || (descUI.pais === "MXUS" ? ["MX", "US"].includes(c.country) : c.country === descUI.pais)));
+}
+
+function renderDescubrir() {
+  const d = descUI.datos;
+  if (!d) return;
+  renderDescGeneros();
+  $("#descBuscar").disabled = descUI.buscando;
+  $("#descBuscar").textContent = descUI.buscando ? "Buscando…" : "Buscar artistas";
+  const hay = d.candidatos.length > 0;
+  $("#descBar").hidden = !hay;
+  $("#descTable").hidden = !hay;
+  $("#descLegend").hidden = !hay;
+  if (!hay) {
+    if (!descUI.buscando) $("#descProg").hidden = !!d.buscado ? false : true;
+    if (d.buscado && !descUI.buscando) $("#descProg").textContent = "No apareció ningún artista nuevo con esos géneros. Probá sumando otros.";
+    return;
+  }
+
+  // País
+  const pais = $("#descPais");
+  pais.innerHTML = "";
+  for (const [v, t] of [["", "Todos"], ["MX", "México"], ["US", "EE. UU."], ["MXUS", "México y EE. UU."]]) {
+    const b = el("button", `chip${descUI.pais === v ? " on" : ""}`, t);
+    b.type = "button";
+    b.addEventListener("click", () => { descUI.pais = v; renderDescubrir(); });
+    pais.append(b);
+  }
+  $("#descFuera").classList.toggle("on", descUI.fuera);
+  $("#descFuera").setAttribute("aria-pressed", String(descUI.fuera));
+
+  const vis = descVisibles();
+  const sinMedir = vis.filter((c) => !c.opp);
+  const m = $("#descMedir");
+  m.disabled = descUI.midiendo || !sinMedir.length;
+  m.textContent = descUI.midiendo ? "Midiendo…" : sinMedir.length ? `Medir competencia (${sinMedir.length})` : "Todos medidos";
+
+  const t = $("#descTable");
+  t.innerHTML = "";
+  const head = el("div", "drow head");
+  for (const h of ["Artista", "Fans", "País", "Demanda", "Competencia", ""]) head.append(el("span", null, h));
+  t.append(head);
+  const maxAp = Math.max(1, ...d.candidatos.map((c) => c.apariciones));
+  // Orden: los medidos con mejor oportunidad primero, después por demanda
+  const orden = [...vis].sort((a, b) => (b.opp?.level || 0) - (a.opp?.level || 0) || b.apariciones - a.apariciones);
+  for (const c of orden) {
+    const r = el("div", `drow${enRango(c) ? "" : " fuera"}`);
+    const who = el("div", "who");
+    const img = el("img");
+    img.alt = "";
+    if (c.foto) img.src = c.foto;
+    const nm = el("div");
+    nm.append(el("b", null, c.name), el("small", null, c.generos.map((g) => descUI.lista.find((x) => x.id === g)?.nombre || g).join(", ")));
+    who.append(img, nm);
+    const dem = el("span", "dem");
+    const nivel = Math.max(1, Math.round((c.apariciones / maxAp) * 5));
+    for (let i = 1; i <= 5; i++) dem.append(el("i", i <= nivel ? "on" : ""));
+    dem.title = `Aparece en ${c.apariciones} ${c.apariciones === 1 ? "búsqueda" : "búsquedas"} de YouTube`;
+    const comp = el("span");
+    if (c.opp) { comp.append(barsEl(c.opp)); comp.title = `${c.opp.label}. ${c.opp.why}`; }
+    else comp.append(el("span", "muted", "Sin medir"));
+    const acts = el("div", "acts");
+    const link = (txt, url) => { const b = el("button", "btn ghost small", txt); b.type = "button"; b.addEventListener("click", () => abrirUrl(url)); return b; };
+    acts.append(
+      link("Spotify", `https://open.spotify.com/search/${encodeURIComponent(c.name)}/artists`),
+      link("YouTube Music", `https://music.youtube.com/search?q=${encodeURIComponent(c.name)}`),
+    );
+    const add = el("button", "btn accent small", "Agregar al mapa");
+    add.type = "button";
+    add.addEventListener("click", () => descAgregar(c));
+    const des = el("button", "btn ghost small", "Descartar");
+    des.type = "button";
+    des.addEventListener("click", () => descDescartar(c));
+    acts.append(add, des);
+    r.append(who, el("span", "num", nfans(c.fans)), el("span", null, c.country ? (PAIS[c.country] || c.country) : "—"), dem, comp, acts);
+    t.append(r);
+  }
+  if (!orden.length) t.append(el("p", "drow", descUI.fuera ? "Ninguno con ese país." : "Ninguno en el rango de fans con ese país. Probá ampliar el rango o mostrar los que están fuera."));
+}
+
+$("#descBuscar").addEventListener("click", async () => {
+  if (descUI.buscando) return;
+  const fans_min = numero($("#descMin").value), fans_max = numero($("#descMax").value);
+  if (!fans_max || fans_max <= fans_min) { toast("Revisá el rango de fans"); return; }
+  descUI.buscando = true;
+  $("#descProg").hidden = false;
+  $("#descProg").textContent = "Arrancando…";
+  renderDescubrir();
+  try {
+    descUI.datos = await invoke("descubrir_buscar", { generos: [...descUI.generos], fansMin: fans_min, fansMax: fans_max });
+    const n = descUI.datos.candidatos.filter(enRango).length;
+    $("#descProg").textContent = `Listo: ${descUI.datos.candidatos.length} artistas que se buscan como "type beat", ${n} en tu rango de fans.`;
+  } catch (e) {
+    $("#descProg").textContent = String(e);
+  }
+  descUI.buscando = false;
+  renderDescubrir();
+});
+
+for (const id of ["#descMin", "#descMax"]) {
+  $(id).addEventListener("change", async () => {
+    const fans_min = numero($("#descMin").value), fans_max = numero($("#descMax").value);
+    if (!fans_max || fans_max <= fans_min || !descUI.datos) return;
+    try { descUI.datos = await invoke("descubrir_rango", { fansMin: fans_min, fansMax: fans_max }); } catch (e) { toast(String(e)); }
+    $("#descMin").value = fans_min.toLocaleString("es-AR");
+    $("#descMax").value = fans_max.toLocaleString("es-AR");
+    renderDescubrir();
+  });
+}
+
+$("#descFuera").addEventListener("click", () => { descUI.fuera = !descUI.fuera; renderDescubrir(); });
+
+$("#descMedir").addEventListener("click", async () => {
+  const nombres = descVisibles().filter((c) => !c.opp).map((c) => c.name);
+  if (!nombres.length || descUI.midiendo) return;
+  let cuota = null;
+  try { cuota = await invoke("cuota_get"); } catch {}
+  const costo = nombres.length * 102;
+  const entran = cuota ? Math.floor(cuota.restantes / 102) : nombres.length;
+  const aviso = cuota
+    ? `Medir ${nombres.length} ${nombres.length === 1 ? "artista gasta" : "artistas gasta"} ${costo.toLocaleString("es-AR")} de las ${cuota.restantes.toLocaleString("es-AR")} unidades que quedan hoy.${entran < nombres.length ? ` Alcanza para ${entran}: se miden los primeros y el resto mañana.` : ""}`
+    : `Medir ${nombres.length} artistas gasta ${costo.toLocaleString("es-AR")} unidades de cuota.`;
+  if (!(await T.dialog.confirm(aviso, { title: "Medir competencia", okLabel: "Medir", cancelLabel: "Cancelar" }))) return;
+  descUI.midiendo = true;
+  renderDescubrir();
+  try { toast(await invoke("descubrir_medir", { nombres })); } catch (e) { toast(String(e)); }
+  descUI.midiendo = false;
+  loadDescubrir();
+  loadCuota();
+});
+
+async function descAgregar(c) {
+  try {
+    state.map = await invoke("descubrir_agregar", { name: c.name });
+  } catch (e) { toast(String(e)); return; }
+  descUI.datos.candidatos = descUI.datos.candidatos.filter((x) => x.name !== c.name);
+  refreshSuggestions();
+  toast(`${c.name} está en tu mapa`);
+  renderDescubrir();
+}
+
+async function descDescartar(c) {
+  try { descUI.datos = await invoke("descubrir_descartar", { name: c.name }); } catch (e) { toast(String(e)); return; }
+  renderDescubrir();
+}
+
+T.event.listen("descubrir", (e) => {
+  const p = e.payload;
+  $("#descProg").hidden = false;
+  $("#descProg").textContent = `Paso ${p.fase} de 3 · ${p.msg}: ${p.hechos} de ${p.total}`;
+});
+T.event.listen("descubrir-opp", (e) => {
+  const c = descUI.datos?.candidatos.find((x) => x.name === e.payload.name);
+  if (c) { c.opp = e.payload.opp; renderDescubrir(); }
+});
+
 /* ---------- cuota de búsquedas de YouTube ---------- */
 
 /** "mañana a las 05:00" o "el 4 de diciembre a las 05:00", en la hora de tu PC. */
@@ -1739,7 +1949,7 @@ async function main() {
   setTimeout(() => checkUpdate(false), 2500);
 
   const s = state.settings;
-  if (!state.view?.has_tienda || !s.r2_account_id || !s.r2_access_key_id) toast("Falta configurar las conexiones en Ajustes");
+  if (!state.conexion?.has_tienda || !s.r2_account_id || !s.r2_access_key_id) toast("Falta configurar las conexiones en Ajustes");
   $("#f-name").focus();
 }
 
