@@ -1,3 +1,9 @@
+Versión 4.7.0
+- Probar búsqueda: nuevo botón "Explorar cruces". Escribís un artista y la app prueba el autocompletado de YouTube en EE. UU. y México ("artista x", "free artista", "artista type beat" y "artista type beat x") para encontrar qué se busca junto a él: otros artistas, álbumes, géneros, instrumentos. No gasta cuota.
+- Los cruces salen ordenados por demanda (alta, media o baja, según cuántas veces aparecen en el autocompletado; es popularidad relativa, no búsquedas por mes). Vienen tildados los 10 primeros, con botones Tildar todo y Destildar todo, y medís solo los que elijas (unas 102 unidades cada uno; lo ya medido no vuelve a gastar).
+- Medición corregida: ahora solo cuenta los videos cuyo título dice "type beat" y trae los nombres buscados, así no se mezclan canciones oficiales (antes un cruce podía mostrar millones de vistas medianas). Con menos de 5 videos no se calcula la mediana, y la demanda ya no se deduce de las vistas.
+- Lo medido con versiones anteriores se vuelve a medir.
+
 Versión 4.6.0
 - Cartelito de suscripción en el video: una animación corta (like, tu foto y nombre, SUBSCRIBE → SUBSCRIBED con el contador subiendo y la campana, con efecto arcoíris en cada clic) que aparece a los 15 segundos y se repite cada minuto, abajo al centro, siempre en inglés.
 - El contador usa los suscriptores reales de tu canal (los consulta al renderizar; si no puede, usa los últimos que conoció).

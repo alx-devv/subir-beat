@@ -10,6 +10,7 @@ mod tienda;
 mod youtube;
 mod artists;
 mod descubrir;
+mod cruces;
 
 use config::Settings;
 use job::{BeatInput, Job};
@@ -452,6 +453,50 @@ async fn artist_opportunity(app: AppHandle, name: String) -> Res<artists::Opport
         let _ = artists::save(&dir, &s);
     }
     Ok(o)
+}
+
+// ---------- Explorar cruces ----------
+
+/// Sondea el autocompletado (gratis) y devuelve los cruces del artista, de mayor a menor demanda.
+#[tauri::command]
+async fn cruces_explorar(artista: String, paises: Vec<String>) -> Res<Vec<cruces::Cruce>> {
+    let nombre = artista.trim();
+    if nombre.is_empty() {
+        return Err("Escribí un artista".into());
+    }
+    let paises: Vec<String> = paises.into_iter().filter(|p| p == "US" || p == "MX").collect();
+    if paises.is_empty() {
+        return Err("Elegí EE. UU., México o los dos".into());
+    }
+    Ok(cruces::explorar(nombre, &paises).await)
+}
+
+/// Mide la competencia de los cruces elegidos (1 búsqueda cada uno). Avisa cada resultado con "cruces-opp".
+#[tauri::command]
+async fn cruces_medir(app: AppHandle, terminos: Vec<String>) -> Res<String> {
+    use tauri::Emitter;
+    let key = config::get_secret(config::SECRET_YT_KEY).ok_or("Falta la clave de búsqueda de YouTube en Ajustes")?;
+    let dir = data_dir(&app);
+    let mut hechos = 0;
+    for t in &terminos {
+        let now = now_secs();
+        match artists::measure_lite(&key, t, now).await {
+            Ok(o) => {
+                cuota::gastar(&dir, now_secs(), cuota::COSTO_LIGERA);
+                let _ = app.emit("cruces-opp", serde_json::json!({ "texto": t, "opp": o }));
+                hechos += 1;
+            }
+            Err(e) => {
+                let m = format!("{e:#}");
+                if m.starts_with("CUOTA") {
+                    cuota::agotar(&dir, now_secs());
+                    return Ok(format!("Medidos {hechos} de {}. {}", terminos.len(), m.trim_start_matches("CUOTA: ")));
+                }
+                return Err(format!("{t}: {m}"));
+            }
+        }
+    }
+    Ok(format!("Medidos {hechos} de {}", terminos.len()))
 }
 
 // ---------- Descubrir artistas intermedios ----------
@@ -897,6 +942,8 @@ pub fn run() {
             artists_sync,
             artists_measure,
             artist_opportunity,
+            cruces_explorar,
+            cruces_medir,
             cuota_get
         ])
         .run(tauri::generate_context!())

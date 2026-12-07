@@ -294,6 +294,38 @@ async fn suggested(http: &reqwest::Client, artist: &str) -> bool {
     v.get(1).and_then(|s| s.as_array()).map(|s| s.iter().filter_map(|x| x.as_str()).any(|x| fold(x).starts_with(&want))).unwrap_or(false)
 }
 
+/// ¿El título es un type beat de ese término? "FREE Justin Bieber x SZA Type Beat" coincide con "justin bieber x sza".
+/// Así no entran canciones oficiales ni videos que solo comparten una palabra con la búsqueda.
+pub fn coincide(titulo: &str, termino: &str) -> bool {
+    let t = fold(titulo);
+    if !(t.contains("type beat") || t.contains("typebeat") || t.contains("tipo beat") || t.contains("type bit")) {
+        return false;
+    }
+    let palabras: Vec<String> = fold(termino).split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() >= 2).map(String::from).collect();
+    !palabras.is_empty() && palabras.iter().all(|w| t.contains(w.as_str()))
+}
+
+/// Se queda con los resultados de búsqueda cuyo título es un type beat de ese término.
+fn solo_coincidentes(items: &[Value], termino: &str) -> Vec<Value> {
+    items.iter().filter(|i| coincide(i.pointer("/snippet/title").and_then(|t| t.as_str()).unwrap_or(""), termino)).cloned().collect()
+}
+
+/// Videos del último mes que son type beats de ese término. Si hay otra página de resultados, se suma una
+/// estimación de 50 (con la mayoría de la página coincidiendo, hay muchos más).
+fn contar_recientes(recent: &Value, termino: &str) -> u32 {
+    let todos = recent["items"].as_array().cloned().unwrap_or_default();
+    let ok = solo_coincidentes(&todos, termino).len();
+    ok as u32 + if recent["nextPageToken"].is_string() && ok * 2 >= todos.len() { 50 } else { 0 }
+}
+
+/// Mediana de vistas: con menos de 5 videos es ruido, así que no se calcula.
+fn mediana(v: &[u64]) -> u64 {
+    if v.len() < 5 {
+        return 0;
+    }
+    v.get(v.len() / 2).copied().unwrap_or(0)
+}
+
 /// Mide la oportunidad de un artista: demanda (autocompletado y vistas recientes) contra competencia
 /// (subidas del último mes y canales grandes entre los primeros resultados). Gasta ~200 unidades de cuota.
 pub async fn measure(api_key: &str, artist: &str, now: u64) -> Result<Opportunity> {
@@ -307,13 +339,12 @@ pub async fn measure(api_key: &str, artist: &str, now: u64) -> Result<Opportunit
     let since = rfc3339(now.saturating_sub(30 * 86400));
 
     let top = get_json(&http, &format!("{base}/search"), &[("part", "snippet".into()), ("type", "video".into()), ("q", q.clone()), ("maxResults", "20".into()), ("key", key.into())]).await?;
-    let recent = get_json(&http, &format!("{base}/search"), &[("part", "id".into()), ("type", "video".into()), ("q", q.clone()), ("maxResults", "50".into()), ("publishedAfter", since), ("key", key.into())]).await?;
+    let recent = get_json(&http, &format!("{base}/search"), &[("part", "snippet".into()), ("type", "video".into()), ("q", q.clone()), ("maxResults", "50".into()), ("publishedAfter", since), ("key", key.into())]).await?;
 
-    let items = top["items"].as_array().cloned().unwrap_or_default();
+    let items = solo_coincidentes(&top["items"].as_array().cloned().unwrap_or_default(), artist);
     let video_ids: Vec<String> = items.iter().filter_map(|i| i.pointer("/id/videoId").and_then(|v| v.as_str()).map(String::from)).collect();
     let channel_ids: Vec<String> = items.iter().take(10).filter_map(|i| i.pointer("/snippet/channelId").and_then(|v| v.as_str()).map(String::from)).collect();
-    let recent30 = recent["items"].as_array().map(|a| a.len()).unwrap_or(0) as u32
-        + if recent["nextPageToken"].is_string() { 50 } else { 0 };
+    let recent30 = contar_recientes(&recent, artist);
 
     // Vistas de los videos de los últimos 90 días entre los primeros 20.
     let mut views_recent: Vec<u64> = Vec::new();
@@ -329,7 +360,7 @@ pub async fn measure(api_key: &str, artist: &str, now: u64) -> Result<Opportunit
     }
     views_recent.sort_unstable();
     let samples = views_recent.len() as u32;
-    let median_views = views_recent.get(views_recent.len() / 2).copied().unwrap_or(0);
+    let median_views = mediana(&views_recent);
 
     let mut big = 0usize;
     if !channel_ids.is_empty() {
@@ -347,7 +378,7 @@ pub async fn measure(api_key: &str, artist: &str, now: u64) -> Result<Opportunit
             .collect();
         big = channel_ids.iter().filter(|id| big_ids.contains(id)).count();
     }
-    let demand = suggested(&http, artist).await || median_views >= 500;
+    let demand = suggested(&http, artist).await || (samples >= 5 && median_views >= 500);
 
     Ok(score(demand, recent30, big, channel_ids.len(), median_views, samples, now))
 }
@@ -368,8 +399,8 @@ pub async fn measure_lite(api_key: &str, artist: &str, now: u64) -> Result<Oppor
         &[("part", "snippet".into()), ("type", "video".into()), ("q", format!("{artist} type beat")), ("maxResults", "50".into()), ("publishedAfter", since), ("key", key.into())],
     )
     .await?;
-    let items = recent["items"].as_array().cloned().unwrap_or_default();
-    let recent30 = items.len() as u32 + if recent["nextPageToken"].is_string() { 50 } else { 0 };
+    let items = solo_coincidentes(&recent["items"].as_array().cloned().unwrap_or_default(), artist);
+    let recent30 = contar_recientes(&recent, artist);
     let video_ids: Vec<String> = items.iter().take(20).filter_map(|i| i.pointer("/id/videoId").and_then(|v| v.as_str()).map(String::from)).collect();
     let channel_ids: Vec<String> = items.iter().take(10).filter_map(|i| i.pointer("/snippet/channelId").and_then(|v| v.as_str()).map(String::from)).collect();
 
@@ -381,7 +412,7 @@ pub async fn measure_lite(api_key: &str, artist: &str, now: u64) -> Result<Oppor
         }
     }
     views.sort_unstable();
-    let median_views = views.get(views.len() / 2).copied().unwrap_or(0);
+    let median_views = mediana(&views);
 
     let mut big = 0usize;
     if !channel_ids.is_empty() {
@@ -419,7 +450,8 @@ pub fn score(demand: bool, recent30: u32, big: usize, top: usize, median_views: 
             (1, "Saturado", format!("En el último mes subieron {recent_txt} videos{grandes}."))
         }
     } else if demand && recent30 <= 40 && big_share <= 0.3 {
-        (3, "Buena oportunidad", format!("Se busca, en el último mes subieron {recent_txt} videos y los recientes llegan a unas {median_views} vistas."))
+        let vistas = if samples >= 5 && median_views > 0 { format!(" y los recientes llegan a unas {median_views} vistas") } else { String::new() };
+        (3, "Buena oportunidad", format!("Se busca y en el último mes subieron {recent_txt} videos{vistas}."))
     } else {
         (2, "Se puede", format!("Hay demanda, pero en el último mes subieron {recent_txt} videos. Combinalo con otro artista."))
     };
@@ -471,6 +503,18 @@ mod tests {
         assert_eq!(country_from_phone("+55 71 9999 9999"), "otro");
         assert_eq!(rfc3339(0), "1970-01-01T00:00:00Z");
         assert_eq!(rfc3339(1_795_219_200), "2026-11-21T00:00:00Z");
+    }
+    #[test]
+    fn solo_cuenta_type_beats_del_termino() {
+        assert!(coincide("FREE Justin Bieber x SZA Type Beat - \"swag\"", "justin bieber x sza"));
+        assert!(coincide("justin bieber type beat 2026", "Justin Bieber"));
+        assert!(coincide("Rosalía x Bad Bunny Type Beat", "rosalia x bad bunny"));
+        // La canción oficial no es un type beat.
+        assert!(!coincide("Justin Bieber - Yummy (Official Music Video)", "justin bieber"));
+        // Falta uno de los nombres del cruce.
+        assert!(!coincide("Justin Bieber Type Beat", "justin bieber x rusowski"));
+        assert_eq!(mediana(&[1, 2, 3, 4]), 0);
+        assert_eq!(mediana(&[1, 2, 3, 4, 27_000_000]), 3);
     }
     #[test]
     fn puntaje() {

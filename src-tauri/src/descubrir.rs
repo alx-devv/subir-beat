@@ -48,7 +48,7 @@ const NO_ARTISTA: &[&str] = &[
 ];
 
 /// Géneros que Alex no hace: si la sugerencia los nombra, se descarta.
-const EXCLUIR: &[&str] = &["corrido", "tumbado", "reggaeton", "dembow", "sierreno", "banda", "norteno"];
+pub(crate) const EXCLUIR: &[&str] = &["corrido", "tumbado", "reggaeton", "dembow", "sierreno", "banda", "norteno"];
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(default)]
@@ -108,7 +108,7 @@ pub fn save(dir: &Path, d: &Descubiertos) -> Result<()> {
     Ok(())
 }
 
-fn http() -> reqwest::Client {
+pub(crate) fn http() -> reqwest::Client {
     reqwest::Client::builder()
         .user_agent("SubirBeat/4.4 ( https://alexgareis.com/pages/subir-beat )")
         .timeout(Duration::from_secs(15))
@@ -117,7 +117,7 @@ fn http() -> reqwest::Client {
 }
 
 /// Sugerencias del autocompletado de YouTube para una búsqueda.
-async fn sugerencias(http: &reqwest::Client, q: &str, pais: &str) -> Vec<String> {
+pub(crate) async fn sugerencias(http: &reqwest::Client, q: &str, pais: &str) -> Vec<String> {
     let hl = if pais == "MX" { "es" } else { "en" };
     let gl = if pais == "MX" { "MX" } else { "US" };
     let Ok(r) = http

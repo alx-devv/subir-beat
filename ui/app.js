@@ -1475,7 +1475,7 @@ function probeName(q) {
 }
 
 /** Versión de lo guardado en localStorage: si cambia el criterio de puntaje se sube, y se vuelve a medir. */
-const PROBE_CACHE_V = 2;
+const PROBE_CACHE_V = 3;
 
 /** Lo medido acá se guarda 14 días: probar dos veces el mismo nombre no gasta cuota. */
 function probeCached(name) {
@@ -1608,6 +1608,139 @@ $("#probeQ").addEventListener("input", (e) => {
   $("#probeWhat").textContent = probeName(e.target.value) || "artista";
 });
 $("#probeForm").addEventListener("submit", (e) => { e.preventDefault(); probeSearch(); });
+
+/* ---------- Explorar cruces ---------- */
+
+const COSTO_CRUCE = 102;
+const crucesUI = { artista: "", lista: [], marcados: new Set(), cargando: false, midiendo: false, error: "", nota: "" };
+const NIVEL_DEM = { 3: "Demanda alta", 2: "Demanda media", 1: "Demanda baja" };
+
+function crucesPendientes() {
+  return crucesUI.lista.filter((c) => crucesUI.marcados.has(c.texto) && !probeCached(c.texto));
+}
+
+function renderCruces() {
+  const box = $("#crucesBox");
+  box.innerHTML = "";
+  const go = $("#crucesGo");
+  go.disabled = crucesUI.cargando || crucesUI.midiendo;
+  go.textContent = crucesUI.cargando ? "Explorando…" : "Explorar cruces";
+  if (crucesUI.cargando) {
+    box.hidden = false;
+    box.append(el("p", "probe-wait", `Buscando qué cruces se buscan con "${crucesUI.artista}" en EE. UU. y México… Tarda un minuto y no gasta cuota.`));
+    return;
+  }
+  if (crucesUI.error) { box.hidden = false; box.append(el("p", "probe-err", crucesUI.error)); return; }
+  if (!crucesUI.artista) { box.hidden = true; return; }
+  box.hidden = false;
+  box.append(el("h2", null, `Cruces de ${crucesUI.artista}`));
+  if (!crucesUI.lista.length) {
+    box.append(el("p", "cruces-sub", "El autocompletado no mostró cruces para este nombre. Puede ser que casi nadie lo busque como type beat."));
+    return;
+  }
+  box.append(el("p", "cruces-sub", "Ordenados por cuánto aparecen en el autocompletado de YouTube. Es popularidad relativa, no cantidad de búsquedas. Los 10 primeros vienen tildados; medí solo los que te interesen."));
+
+  const tools = el("div", "cruces-tools");
+  const all = el("button", "btn ghost small", "Tildar todo");
+  all.type = "button";
+  all.addEventListener("click", () => { crucesUI.lista.forEach((c) => crucesUI.marcados.add(c.texto)); renderCruces(); });
+  const none = el("button", "btn ghost small", "Destildar todo");
+  none.type = "button";
+  none.addEventListener("click", () => { crucesUI.marcados.clear(); renderCruces(); });
+  tools.append(all, none);
+  box.append(tools);
+
+  const ul = el("ul", "cruces-list");
+  for (const c of crucesUI.lista) {
+    const li = el("li", "cruces-row");
+    const lab = el("label");
+    const cb = el("input");
+    cb.type = "checkbox";
+    cb.checked = crucesUI.marcados.has(c.texto);
+    cb.disabled = crucesUI.midiendo;
+    cb.addEventListener("change", () => { cb.checked ? crucesUI.marcados.add(c.texto) : crucesUI.marcados.delete(c.texto); renderCruces(); });
+    const paises = c.paises.map((p) => (p === "MX" ? "MX" : "EE. UU.")).join(" y ");
+    const name = el("span", "cruces-name", `${c.texto} type beat`);
+    name.title = `Aparece ${c.apariciones} ${c.apariciones === 1 ? "vez" : "veces"} · mejor lugar: ${c.mejor_pos} · ${paises}`;
+    const dem = el("span", "cruces-dem", NIVEL_DEM[c.nivel] || "");
+    lab.append(cb, name, dem);
+    const res = el("span", "cruces-res");
+    const o = probeCached(c.texto);
+    if (o) res.append(barsEl(o), el("span", null, o.label));
+    else if (crucesUI.midiendo && crucesUI.marcados.has(c.texto)) res.append(el("span", null, "Midiendo…"));
+    li.append(lab, res);
+    ul.append(li);
+  }
+  box.append(ul);
+
+  const pend = crucesPendientes();
+  const foot = el("div", "cruces-foot");
+  const med = el("button", "btn accent", crucesUI.midiendo ? "Midiendo…" : "Medir seleccionadas");
+  med.type = "button";
+  med.disabled = crucesUI.midiendo || !pend.length;
+  med.addEventListener("click", crucesMedir);
+  const marcados = crucesUI.lista.filter((c) => crucesUI.marcados.has(c.texto)).length;
+  const ya = marcados - pend.length;
+  const costo = pend.length * COSTO_CRUCE;
+  foot.append(med, el("p", "cruces-cost", pend.length
+    ? `${pend.length} por medir · unas ${costo.toLocaleString("es-AR")} unidades de las 10.000 diarias${ya ? ` · ${ya} ya medidas, no gastan` : ""}`
+    : marcados ? "Las tildadas ya están medidas" : "Tildá las que quieras medir"));
+  box.append(foot);
+  if (crucesUI.nota) box.append(el("p", "cruces-sub", crucesUI.nota));
+
+  const links = el("div", "cruces-links");
+  const q = encodeURIComponent(crucesUI.artista + " type beat");
+  for (const [txt, url] of [["Ver en Google Trends", `https://trends.google.com/trends/explore?gprop=youtube&q=${q}`], ["Ver en YouTube", `https://www.youtube.com/results?search_query=${q}`]]) {
+    const a = el("a", null, txt);
+    a.href = url;
+    a.addEventListener("click", (e) => { e.preventDefault(); invoke("abrir_url", { url }).catch(() => {}); });
+    links.append(a);
+  }
+  box.append(links);
+}
+
+async function crucesExplorar() {
+  const name = probeName($("#probeQ").value);
+  if (!name) { $("#probeQ").focus(); return; }
+  crucesUI.artista = name;
+  crucesUI.error = "";
+  crucesUI.nota = "";
+  crucesUI.lista = [];
+  crucesUI.marcados = new Set();
+  crucesUI.cargando = true;
+  renderCruces();
+  try {
+    crucesUI.lista = await invoke("cruces_explorar", { artista: name, paises: ["US", "MX"] });
+    crucesUI.marcados = new Set(crucesUI.lista.slice(0, 10).map((c) => c.texto));
+  } catch (e) {
+    crucesUI.error = String(e);
+  }
+  crucesUI.cargando = false;
+  renderCruces();
+}
+
+async function crucesMedir() {
+  const terminos = crucesPendientes().map((c) => c.texto);
+  if (!terminos.length) return;
+  crucesUI.midiendo = true;
+  crucesUI.nota = "";
+  renderCruces();
+  try {
+    crucesUI.nota = await invoke("cruces_medir", { terminos });
+  } catch (e) {
+    crucesUI.nota = String(e);
+  }
+  crucesUI.midiendo = false;
+  renderCruces();
+  loadCuota();
+}
+
+T.event.listen("cruces-opp", (e) => {
+  probeRemember(e.payload.texto, e.payload.opp);
+  renderCruces();
+});
+
+$("#crucesGo").addEventListener("click", crucesExplorar);
 
 /* ---------- Descubrir: artistas intermedios ---------- */
 
