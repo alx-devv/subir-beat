@@ -40,6 +40,12 @@ pub struct Settings {
     /// Comentario que se publica en cada video (vacío = no comentar).
     pub yt_comment: String,
     pub yt_tags: String,
+    /// Versión de los textos de YouTube: con menos de 2 se pasan una sola vez a los textos en inglés.
+    #[serde(default = "textos_version_vieja")]
+    pub yt_textos_version: u32,
+    /// Copia de la descripción y el comentario que tenías antes del cambio a inglés.
+    pub yt_description_anterior: String,
+    pub yt_comment_anterior: String,
     // Léeme.txt dentro de los zips
     pub downloads_url: String,
     pub readme_premium: String,
@@ -71,6 +77,9 @@ impl Default for Settings {
             notion_db_id: "4b320e67-6e02-472b-9fe0-b63904794a12".into(),
             yt_description: DEFAULT_DESCRIPTION.into(),
             yt_comment: DEFAULT_COMMENT.into(),
+            yt_textos_version: TEXTOS_VERSION,
+            yt_description_anterior: String::new(),
+            yt_comment_anterior: String::new(),
             downloads_url: "https://alexgareis.com/cuenta".into(),
             readme_premium: README_PREMIUM.into(),
             readme_exclusiva: README_EXCLUSIVA.into(),
@@ -82,23 +91,31 @@ impl Default for Settings {
 pub const DEFAULT_TITLE: &str = "{artista} type beat - \"{nombre}\" | {estilo}";
 const OLD_TITLE: &str = "{artista} Type Beat - \"{nombre}\"";
 
-const DEFAULT_COMMENT: &str = "🎧 Licencia este beat: {link}";
+/// Versión actual de los textos de YouTube (2 = base en inglés, saludo en español según el artista).
+pub const TEXTOS_VERSION: u32 = 2;
 
-const DEFAULT_DESCRIPTION: &str = "🎧 Licencia este beat: {link}
+fn textos_version_vieja() -> u32 {
+    1
+}
 
-\"{nombre}\" · {bpm} BPM · {key}
-Prod. Alex Gareis
+/// {cta} sale "Get your license" o, en México y mixtos, "Get your license / Adquiere tu licencia".
+const DEFAULT_COMMENT: &str = "{cta}: {link}";
 
-Soy Alex, productor. Si grabas sobre este beat, mándame la canción: me encanta escuchar lo que hacen los artistas con mis beats.
+/// {saludo_es} queda vacío o con el saludo en español (más una línea en blanco), según el idioma del video.
+const DEFAULT_DESCRIPTION: &str = "{artista} type beat \"{nombre}\" | {estilo} at {bpm} BPM in {key}
 
-💿 Licencias
-• WAV Premium — ${premium} USD
-• WAV + STEMS Exclusiva — ${exclusiva} USD (el beat sale de la tienda)
+Get your license: {link}
 
-🎚️ Mezcla, mastering y beats a medida: {tienda}
-📲 Instagram: https://instagram.com/alexgareis
+{saludo_es}Hey, I'm Alex, a producer. If you record on this beat, send me the song, I love hearing what artists do with my beats.
 
-⚠️ Este beat no es de uso libre. Para publicar una canción con él hace falta una licencia.
+Licenses
+• WAV Premium — ${premium} USD (up to 500,000 streams)
+• WAV + STEMS Exclusive — ${exclusiva} USD (the beat is removed from the store)
+
+Mixing, mastering and custom beats: {tienda}/?utm_source=youtube&utm_medium=organic&utm_campaign=youtube-beats&utm_content=servicios
+https://instagram.com/alexgareis
+
+This beat is not free to use. A license is required to publish a song with it.
 
 #typebeat #instrumental #{artista_tag}typebeat";
 
@@ -155,6 +172,15 @@ pub fn load(config_dir: &PathBuf) -> Settings {
     }
     if s.yt_privacy == "scheduled" {
         s.yt_privacy = "public".into();
+    }
+    // Una sola vez: pasa la descripción y el comentario a la versión en inglés y guarda los anteriores.
+    if s.yt_textos_version < TEXTOS_VERSION {
+        s.yt_description_anterior = s.yt_description.clone();
+        s.yt_comment_anterior = s.yt_comment.clone();
+        s.yt_description = DEFAULT_DESCRIPTION.into();
+        s.yt_comment = DEFAULT_COMMENT.into();
+        s.yt_textos_version = TEXTOS_VERSION;
+        let _ = save(config_dir, &s);
     }
     s
 }

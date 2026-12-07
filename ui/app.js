@@ -177,8 +177,29 @@ function paintChips() {
   }
 }
 
+const PAISES_ES = new Set(["MX", "AR", "CO", "CL", "PE", "ES", "UY", "EC", "VE", "BO", "PY", "CR", "PA", "DO", "GT", "SV", "HN", "NI", "CU", "PR"]);
+
+/** Idioma de la descripción: el elegido, o (en automático) inglés + saludo en español si algún artista del mapa pega en un país de habla hispana. */
+function idiomaDescripcion() {
+  const modo = $("#f-idioma").value || "auto";
+  if (modo !== "auto") return { modo, idioma: modo, motivo: "" };
+  const nombres = $("#f-artist").value.split(/\s+x\s+|,|&/i).map((x) => x.trim()).filter((x) => x.length >= 2);
+  const hispano = nombres.map(findArtist).find((a) => a && (a.countries || []).some((c) => PAISES_ES.has(c)));
+  if (hispano) return { modo, idioma: "es", motivo: `${hispano.name} pega en ${paisesTexto(hispano.countries)}` };
+  return { modo, idioma: "en", motivo: "" };
+}
+
+function renderIdiomaDet() {
+  const i = idiomaDescripcion();
+  const txt = i.idioma === "es" ? "inglés + saludo en español" : "solo inglés";
+  $("#idiomaDet").textContent = i.modo === "auto" ? `Sale ${txt}${i.motivo ? ` (${i.motivo})` : ""}` : "";
+}
+
 function readInput() {
+  const idioma = idiomaDescripcion();
   return {
+    yt_idioma: idioma.idioma,
+    yt_idioma_modo: idioma.modo,
     name: $("#f-name").value.trim(),
     bpm: parseInt($("#f-bpm").value, 10) || 0,
     key: $("#f-key").value,
@@ -328,6 +349,7 @@ function writeInput(d) {
   $("#f-bpm").value = d.bpm || "";
   $("#f-key").value = d.key || "";
   $("#f-artist").value = d.artist || "";
+  $("#f-idioma").value = d.yt_idioma_modo || "auto";
   state.chips = { genero: d.generos || [], mood: d.moods || [], instr: d.instruments || [] };
   const w = defaultWhen();
   $("#f-date").value = d.yt_date || w.date;
@@ -345,6 +367,7 @@ function changed() {
   $$(".invalid").forEach((e) => e.classList.remove("invalid"));
   $$(".file.need").forEach((e) => e.classList.remove("need"));
   store.set("borrador", { ...readInput(), colors: state.colors });
+  renderIdiomaDet();
   renderDetect();
   refreshPreview();
   refreshSuggestions();
@@ -1903,7 +1926,11 @@ function renderArtistPop() {
   }
 }
 
-async function loadMapQuiet() { try { state.map = await invoke("artists_get"); } catch {} }
+async function loadMapQuiet() {
+  try { state.map = await invoke("artists_get"); } catch {}
+  renderIdiomaDet();
+  refreshPreview();
+}
 
 $("#f-artist").addEventListener("input", renderArtistPop);
 $("#f-artist").addEventListener("focus", renderArtistPop);

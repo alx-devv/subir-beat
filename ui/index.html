@@ -46,6 +46,18 @@
         </div>
       </section>
 
+      <section class="card">
+        <div class="field">
+          <label for="f-idioma">Idioma de la descripción</label>
+          <select id="f-idioma">
+            <option value="auto">Automático (según el país de los artistas)</option>
+            <option value="en">Solo inglés</option>
+            <option value="es">Inglés + saludo en español</option>
+          </select>
+          <p class="det" id="idiomaDet"></p>
+        </div>
+      </section>
+
       <section class="card sug-card" id="sugCard" hidden>
         <div class="cap-row"><p class="lbl" id="sugLabel">Sugeridos</p><button type="button" class="link" id="sugMap">Ver el mapa</button></div>
         <div class="sug" id="artSug"></div>
@@ -368,7 +380,7 @@
 
       <section class="card set">
         <h2>Textos de YouTube</h2>
-        <p class="help">Variables: {nombre} {artista} {artista_tag} {bpm} {key} {genero} {generos} {estilo} {mood} {instrumentos} {link} {tienda} {premium} {exclusiva}</p>
+        <p class="help">Variables: {nombre} {artista} {artista_tag} {bpm} {key} {genero} {generos} {estilo} {mood} {instrumentos} {link} {tienda} {premium} {exclusiva} {saludo_es} {cta}</p>
         <div class="field"><label for="s-ytt">Título</label><input id="s-ytt" name="yt_title"></div>
         <label class="check"><input type="checkbox" name="yt_title_lower"> Título todo en minúscula</label>
         <div class="field"><label for="s-ytd">Descripción</label><textarea id="s-ytd" name="yt_description" rows="12"></textarea></div>

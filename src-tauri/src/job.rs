@@ -47,7 +47,13 @@ pub struct BeatInput {
     pub solo_youtube: bool,
     /// Solo YouTube: dirección del beat elegido en el buscador (vacío = sale del nombre).
     pub solo_slug: String,
+    /// Idioma ya resuelto de la descripción: "en" (solo inglés) o "es" (inglés + saludo en español).
+    pub yt_idioma: String,
+    /// Lo que está elegido en el selector: auto | en | es (solo para volver a mostrarlo).
+    pub yt_idioma_modo: String,
 }
+
+const SALUDO_ES: &str = "Holaa soy Alex, productor. Si grabas sobre este beat, mandame la canción, me encanta escuchar lo que hacen los artistas con mis beats.";
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(default)]
@@ -767,6 +773,8 @@ pub fn fill(template: &str, input: &BeatInput, link: &str, store: &str) -> Strin
         .replace("{genero}", &first(&input.generos))
         .replace("{mood}", &first(&input.moods).to_lowercase())
         .replace("{instrumentos}", &input.instruments.join(", "))
+        .replace("{saludo_es}", &if input.yt_idioma == "es" { format!("{SALUDO_ES}\n\n") } else { String::new() })
+        .replace("{cta}", if input.yt_idioma == "es" { "Get your license / Adquiere tu licencia" } else { "Get your license" })
         .replace("{link}", link)
         .replace("{tienda}", store)
         .replace("{premium}", &price_label(&input.price_premium))
@@ -956,6 +964,28 @@ mod tests {
         assert_eq!(t, "Bryant Myers x Feid Type Beat - \"esperame\" #bryantmyerstypebeat $49");
         assert_eq!(clean_tags("a, A , b,, {x}, c"), "a, b, c");
         assert_eq!(price_label("49.50"), "49.50");
+    }
+
+    #[test]
+    fn idioma_de_la_descripcion() {
+        let s = Settings::default();
+        let mut input = BeatInput {
+            name: "turn it up".into(), bpm: 90, key: "Bm".into(),
+            generos: vec!["R&B".into()], artist: "Nsqk x Justin Bieber".into(),
+            price_premium: "49".into(), price_exclusiva: "125".into(), ..Default::default()
+        };
+        // Solo inglés: sin saludo en español y el comentario va solo en inglés.
+        input.yt_idioma = "en".into();
+        let d = fill(&s.yt_description, &input, "L", "https://alexgareis.com");
+        assert!(d.starts_with("Nsqk x Justin Bieber type beat \"turn it up\" | R&B at 90 BPM in "));
+        assert!(!d.contains("Holaa") && d.contains("Hey, I'm Alex") && !d.contains('{'));
+        assert_eq!(fill(&s.yt_comment, &input, "L", "S"), "Get your license: L");
+        // México y mixtos: el saludo en español queda justo arriba del saludo en inglés.
+        input.yt_idioma = "es".into();
+        let d = fill(&s.yt_description, &input, "L", "https://alexgareis.com");
+        assert!(d.contains("Holaa soy Alex, productor.") && d.contains("\n\nHey, I'm Alex"));
+        assert!(d.find("Holaa").unwrap() < d.find("Hey, I'm").unwrap());
+        assert_eq!(fill(&s.yt_comment, &input, "L", "S"), "Get your license / Adquiere tu licencia: L");
     }
 
     #[test]

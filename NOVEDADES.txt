@@ -1,3 +1,10 @@
+Versión 4.5.0
+- Descripción de YouTube en inglés: la base sale en inglés y, cuando el artista pega en México (o en otro país de habla hispana, también en los mixtos), suma arriba el saludo en español.
+- Selector "Idioma de la descripción" debajo del artista: Automático (según el país de los artistas del mapa), Solo inglés o Inglés + saludo en español. Si el artista no está en el mapa, sale solo inglés.
+- El comentario del video ahora es corto: "Get your license: link" (con "/ Adquiere tu licencia" cuando lleva el saludo en español). Sigue sin poder fijarse solo.
+- Los textos de Ajustes → Textos de YouTube pasan una sola vez a esta versión. La descripción y el comentario que tenías quedan guardados como copia en ajustes.json (yt_description_anterior y yt_comment_anterior).
+- Variables nuevas para las plantillas: {saludo_es} y {cta}.
+
 Versión 4.4.1
 - Descubrir: elegís el país antes de buscar (México, EE. UU. o los dos) y las búsquedas se arman para ese país; los de país desconocido quedan aparte.
 - Saca a los artistas famosos: si YouTube completa su nombre con la mitad de las letras, o aparece en demasiadas búsquedas, queda afuera.
