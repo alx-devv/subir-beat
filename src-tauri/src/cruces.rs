@@ -126,7 +126,14 @@ pub fn extraer(sugerencia: &str, artista: &str) -> Option<(String, String, bool)
     let s = limpiar(sugerencia);
     let ini = buscar_palabras(&s, &a)?;
     let pre = s[..ini].trim().to_string();
-    let suf = sin_colas(&s[ini + a.len()..]);
+    let mut suf = sin_colas(&s[ini + a.len()..]);
+    // "artista type beat r&b type beat": el "type beat" pegado al artista no es parte del cruce.
+    for cab in ["type beat ", "typebeat ", "type "] {
+        if let Some(r) = suf.strip_prefix(cab) {
+            suf = r.trim().to_string();
+            break;
+        }
+    }
 
     let pre_x = pre.strip_suffix(" x").map(|p| p.trim().to_string()).or_else(|| (pre == "x").then(String::new));
     let suf_x = suf.strip_prefix("x ").map(|p| p.trim().to_string());
@@ -259,6 +266,9 @@ mod tests {
         assert_eq!(x("justin bieber hyperpop type beat"), t("justin bieber hyperpop", "hyperpop", true));
         assert_eq!(x("justin bieber x ariana grande"), t("justin bieber x ariana grande", "ariana grande", false));
         assert_eq!(x("free fire x justin bieber"), t("fire x justin bieber", "fire", false));
+        assert_eq!(x("justin bieber type beat r&b type beat"), t("justin bieber r&b", "r&b", true));
+        assert_eq!(x("justin bieber type beat pop type beat"), t("justin bieber pop", "pop", true));
+        assert_eq!(x("free justin bieber type beat pop"), t("justin bieber pop", "pop", true));
     }
 
     #[test]

@@ -1612,7 +1612,7 @@ $("#probeForm").addEventListener("submit", (e) => { e.preventDefault(); probeSea
 /* ---------- Explorar cruces ---------- */
 
 const COSTO_CRUCE = 102;
-const crucesUI = { artista: "", lista: [], marcados: new Set(), cargando: false, midiendo: false, error: "", nota: "" };
+const crucesUI = { abiertos: new Set(), artista: "", lista: [], marcados: new Set(), cargando: false, midiendo: false, error: "", nota: "" };
 const NIVEL_DEM = { 3: "Demanda alta", 2: "Demanda media", 1: "Demanda baja" };
 
 function crucesPendientes() {
@@ -1660,16 +1660,25 @@ function renderCruces() {
     cb.disabled = crucesUI.midiendo;
     cb.addEventListener("change", () => { cb.checked ? crucesUI.marcados.add(c.texto) : crucesUI.marcados.delete(c.texto); renderCruces(); });
     const paises = c.paises.map((p) => (p === "MX" ? "MX" : "EE. UU.")).join(" y ");
-    const name = el("span", "cruces-name", `${c.texto} type beat`);
+    const name = el("button", "cruces-name", `${c.texto} type beat`);
+    name.type = "button";
+    name.setAttribute("aria-expanded", String(crucesUI.abiertos.has(c.texto)));
+    name.addEventListener("click", (e) => {
+      e.preventDefault();
+      crucesUI.abiertos.has(c.texto) ? crucesUI.abiertos.delete(c.texto) : crucesUI.abiertos.add(c.texto);
+      renderCruces();
+    });
     name.title = `Aparece ${c.apariciones} ${c.apariciones === 1 ? "vez" : "veces"} · mejor lugar: ${c.mejor_pos} · ${paises}`;
     const dem = el("span", "cruces-dem", NIVEL_DEM[c.nivel] || "");
     lab.append(cb, name, dem);
     const res = el("span", "cruces-res");
     const o = probeCached(c.texto);
+    if (findArtist(c.texto)) res.append(el("span", "cruces-mapa", "★ En el mapa"));
     if (o) res.append(barsEl(o), el("span", null, o.label));
     else if (crucesUI.midiendo && crucesUI.marcados.has(c.texto)) res.append(el("span", null, "Midiendo…"));
     li.append(lab, res);
     ul.append(li);
+    if (crucesUI.abiertos.has(c.texto)) ul.append(detalleCruce(c, o));
   }
   box.append(ul);
 
@@ -1699,6 +1708,88 @@ function renderCruces() {
   box.append(links);
 }
 
+/** "justin bieber x sza" -> "Justin Bieber x SZA" no se puede adivinar: se capitaliza cada palabra menos la "x". */
+function nombreCruce(t) {
+  return t.split(" ").map((w) => (w === "x" ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(" ");
+}
+
+function detalleCruce(c, o) {
+  const li = el("li", "cruces-det");
+  const paises = c.paises.map((p) => (p === "MX" ? "México" : "EE. UU.")).join(" y ");
+  if (o) {
+    const lvl = el("p", "probe-lvl");
+    lvl.append(barsEl(o), el("span", null, ` ${o.label}`));
+    li.append(lvl, el("p", "probe-why", o.why));
+  } else {
+    li.append(el("p", "probe-why", "Todavía sin medir la competencia. Medirla gasta unas 102 unidades."));
+  }
+  const meta = el("dl", "meta probe-meta");
+  const big = o ? Math.round((o.big_share || 0) * 100) : 0;
+  metaRows(meta, [
+    ["Demanda (autocompletado)", `${NIVEL_DEM[c.nivel] || ""} · apareció ${c.apariciones} ${c.apariciones === 1 ? "vez" : "veces"}, mejor lugar ${c.mejor_pos}`],
+    ["Países", paises],
+    ...(o ? [
+      ["Videos del último mes", o.recent30 >= 100 ? "más de 100" : String(o.recent30)],
+      ["Canales grandes", `${big}% de los primeros`],
+      ["Vistas medianas", o.median_views ? o.median_views.toLocaleString("es-AR") : "—"],
+      ["Muestra", o.samples ? `${o.samples} ${o.samples === 1 ? "video" : "videos"} de los últimos 90 días` : "—"],
+      ["Medido", new Date(o.measured * 1000).toLocaleDateString("es-AR", { day: "numeric", month: "long" })],
+    ] : []),
+  ]);
+  li.append(meta);
+  const act = el("div", "probe-actions");
+  if (!o) {
+    const m = el("button", "btn accent small", crucesUI.midiendo ? "Midiendo…" : "Medir este");
+    m.type = "button";
+    m.disabled = crucesUI.midiendo;
+    m.addEventListener("click", () => crucesMedirUno(c.texto));
+    act.append(m);
+  }
+  const inMap = findArtist(c.texto);
+  if (inMap) {
+    const b = el("button", "btn ghost small", "Ver en el mapa");
+    b.type = "button";
+    b.addEventListener("click", () => { mapUI.editing = inMap.id; show("mapa"); });
+    const f = el("button", `btn ghost small${inMap.fav ? " on" : ""}`, inMap.fav ? "★ En favoritos" : "☆ Marcar favorito");
+    f.type = "button";
+    f.addEventListener("click", async () => { await toggleFav(inMap); renderCruces(); });
+    act.append(b, f);
+  } else {
+    const b = el("button", "btn accent small", "Agregar a mi mapa");
+    b.type = "button";
+    b.addEventListener("click", () => crucesAgregar(c, o));
+    act.append(b);
+  }
+  li.append(act);
+  return li;
+}
+
+async function crucesMedirUno(texto) {
+  crucesUI.midiendo = true;
+  crucesUI.nota = "";
+  renderCruces();
+  try { crucesUI.nota = await invoke("cruces_medir", { terminos: [texto] }); } catch (e) { crucesUI.nota = String(e); }
+  crucesUI.midiendo = false;
+  renderCruces();
+  loadCuota();
+}
+
+/** Suma el cruce completo al mapa. Si ya se midió, la medición viaja con él y no gasta cuota. */
+async function crucesAgregar(c, o) {
+  const nombre = nombreCruce(c.texto);
+  const artist = {
+    id: "", name: nombre, aliases: [], countries: c.paises.length ? c.paises : ["otro"], city: "", group: "rnb",
+    style: "", vibe: "", bpm_min: 0, bpm_max: 0, level: "A confirmar", fav: true,
+    requests: 0, requests_mx: 0, requests_us: 0, new: false, opp: o || null,
+  };
+  try {
+    state.map = await invoke("artist_save", { artist });
+  } catch (e) { toast(String(e)); return; }
+  refreshSuggestions();
+  toast(`${nombre} está en el mapa`);
+  renderCruces();
+}
+
 async function crucesExplorar() {
   const name = probeName($("#probeQ").value);
   if (!name) { $("#probeQ").focus(); return; }
@@ -1707,6 +1798,7 @@ async function crucesExplorar() {
   crucesUI.nota = "";
   crucesUI.lista = [];
   crucesUI.marcados = new Set();
+  crucesUI.abiertos = new Set();
   crucesUI.cargando = true;
   renderCruces();
   try {

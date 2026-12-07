@@ -510,3 +510,9 @@ details.map-extra summary { cursor: pointer; color: var(--ink-2); }
 .cruces-foot { display: flex; gap: 12px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
 .cruces-cost { margin: 0; color: var(--ink-2); font-size: 12.5px; }
 .cruces-links { display: flex; gap: 12px; margin-top: 10px; font-size: 12.5px; }
+.cruces-name { background: none; border: 0; padding: 0; font: inherit; font-size: 14px; color: inherit; text-align: left; cursor: pointer; }
+.cruces-name:hover { text-decoration: underline; }
+.cruces-name[aria-expanded="true"] { font-weight: 600; }
+.cruces-mapa { color: var(--ink-2); }
+.cruces-det { margin: 2px 0 8px 28px; padding: 12px 14px; border: 1px solid var(--line, rgba(0,0,0,.08)); border-radius: 10px; }
+.cruces-det .probe-why { margin: 8px 0 10px; }

@@ -1,3 +1,9 @@
+Versión 4.8.0
+- Explorar cruces: tocás el nombre de un cruce y se abre su ficha ahí mismo, igual que en Probar (nivel, motivo, videos del último mes, canales grandes, vistas medianas, muestra). Podés tener varias abiertas.
+- Si todavía no se midió, la ficha muestra la demanda del autocompletado y un botón "Medir este" (unas 102 unidades).
+- "Agregar a mi mapa" suma el cruce completo (por ejemplo Justin Bieber x SZA) con su medición, sin volver a gastar cuota. Los que ya están en el mapa se marcan en la lista, con acceso a la ficha y al favorito.
+- Menos duplicados: "justin bieber type beat r&b type beat" y similares ahora se reconocen como el mismo cruce.
+
 Versión 4.7.0
 - Probar búsqueda: nuevo botón "Explorar cruces". Escribís un artista y la app prueba el autocompletado de YouTube en EE. UU. y México ("artista x", "free artista", "artista type beat" y "artista type beat x") para encontrar qué se busca junto a él: otros artistas, álbumes, géneros, instrumentos. No gasta cuota.
 - Los cruces salen ordenados por demanda (alta, media o baja, según cuántas veces aparecen en el autocompletado; es popularidad relativa, no búsquedas por mes). Vienen tildados los 10 primeros, con botones Tildar todo y Destildar todo, y medís solo los que elijas (unas 102 unidades cada uno; lo ya medido no vuelve a gastar).
