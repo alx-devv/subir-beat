@@ -51,6 +51,8 @@ pub struct BeatInput {
     pub yt_idioma: String,
     /// Lo que está elegido en el selector: auto | en | es (solo para volver a mostrarlo).
     pub yt_idioma_modo: String,
+    /// Sumar al video el cartelito animado de suscripción (30 fps, tarda más en renderizar).
+    pub cartelito: bool,
 }
 
 const SALUDO_ES: &str = "Holaa soy Alex, productor. Si grabas sobre este beat, mandame la canción, me encanta escuchar lo que hacen los artistas con mis beats.";
@@ -201,6 +203,7 @@ pub fn now() -> u64 {
 struct Ctx {
     app: AppHandle,
     data_dir: PathBuf,
+    config_dir: PathBuf,
     job: Mutex<Job>,
 }
 
@@ -274,7 +277,7 @@ pub async fn run(app: AppHandle, data_dir: PathBuf, config_dir: PathBuf, mut job
             *s = StepState { status: "pendiente".into(), ..Default::default() };
         }
     }
-    let ctx = Arc::new(Ctx { app, data_dir, job: Mutex::new(job) });
+    let ctx = Arc::new(Ctx { app, data_dir, config_dir: config_dir.clone(), job: Mutex::new(job) });
     ctx.update(|_| {}).await;
 
     let result = run_inner(ctx.clone(), settings).await;
@@ -342,7 +345,7 @@ async fn run_inner(ctx: Arc<Ctx>, settings: Settings) -> Result<()> {
             ctx.step(s, "listo", "Ya estaba en la tienda", 1.0).await;
         }
         ctx.update(move |j| j.product_url = url).await;
-        step_video(&ctx, &input, &out_dir).await?;
+        step_video(&ctx, &settings, &input, &out_dir).await?;
         step_youtube(&ctx, &settings, &input, &out_dir).await?;
         return Ok(());
     }
@@ -360,7 +363,8 @@ async fn run_inner(ctx: Arc<Ctx>, settings: Settings) -> Result<()> {
         let ctx = ctx.clone();
         let input = input.clone();
         let out_dir = out_dir.clone();
-        tokio::spawn(async move { step_video(&ctx, &input, &out_dir).await })
+        let settings = settings.clone();
+        tokio::spawn(async move { step_video(&ctx, &settings, &input, &out_dir).await })
     };
 
     let chain = async {
@@ -714,16 +718,37 @@ async fn step_tienda(
 
 // ---------- Paso: video ----------
 
-async fn step_video(ctx: &Arc<Ctx>, input: &BeatInput, out_dir: &Path) -> Result<()> {
+/// Suscriptores para el cartelito: los de YouTube ahora o, si no se puede consultar, los últimos conocidos.
+async fn suscriptores(ctx: &Arc<Ctx>, settings: &Settings) -> u64 {
+    if youtube::is_connected() && !settings.yt_client_id.trim().is_empty() {
+        let consulta = async {
+            let mut yt = youtube::YouTube::new(&settings.yt_client_id, reqwest::Client::new()).await?;
+            yt.subscriber_count().await
+        };
+        if let Ok(n) = consulta.await {
+            if n != settings.yt_subs_ultimo {
+                let mut s = config::load(&ctx.config_dir);
+                s.yt_subs_ultimo = n;
+                let _ = config::save(&ctx.config_dir, &s);
+            }
+            return n;
+        }
+    }
+    settings.yt_subs_ultimo
+}
+
+async fn step_video(ctx: &Arc<Ctx>, settings: &Settings, input: &BeatInput, out_dir: &Path) -> Result<()> {
     let dest = out_dir.join(format!("{} - YouTube.mp4", safe_dir_name(&input.name)));
     if ctx.is_done("video").await && dest.exists() {
         return Ok(());
     }
-    ctx.step("video", "en_curso", "Renderizando 1920×1080", 0.0).await;
+    let detalle = if input.cartelito { "Renderizando 1920×1080 con cartelito" } else { "Renderizando 1920×1080" };
+    ctx.step("video", "en_curso", detalle, 0.0).await;
+    let subs = if input.cartelito { Some(suscriptores(ctx, settings).await) } else { None };
     let tmp = out_dir.join("render.tmp.mp4");
     let c = ctx.clone();
-    let r = media::render_youtube(Path::new(&input.visual), Path::new(&input.mp3), &tmp, move |p| {
-        c.progress("video", "Renderizando 1920×1080", p)
+    let r = media::render_youtube(Path::new(&input.visual), Path::new(&input.mp3), &tmp, subs, move |p| {
+        c.progress("video", detalle, p)
     })
     .await;
     if let Err(e) = r {

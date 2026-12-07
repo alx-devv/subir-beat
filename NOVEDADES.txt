@@ -1,3 +1,8 @@
+Versión 4.6.0
+- Cartelito de suscripción en el video: una animación corta (like, tu foto y nombre, SUBSCRIBE → SUBSCRIBED con el contador subiendo y la campana, con efecto arcoíris en cada clic) que aparece a los 15 segundos y se repite cada minuto, abajo al centro, siempre en inglés.
+- El contador usa los suscriptores reales de tu canal (los consulta al renderizar; si no puede, usa los últimos que conoció).
+- Viene tildado de entrada (Ajustes → YouTube) y se puede destildar en cada beat, debajo del idioma. Con el cartelito el video se renderiza a 30 fps: tarda más y pesa más. Los videos de menos de 23 segundos no lo llevan.
+
 Versión 4.5.0
 - Descripción de YouTube en inglés: la base sale en inglés y, cuando el artista pega en México (o en otro país de habla hispana, también en los mixtos), suma arriba el saludo en español.
 - Selector "Idioma de la descripción" debajo del artista: Automático (según el país de los artistas del mapa), Solo inglés o Inglés + saludo en español. Si el artista no está en el mapa, sale solo inglés.

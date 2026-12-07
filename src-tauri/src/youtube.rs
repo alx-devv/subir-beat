@@ -19,6 +19,7 @@ const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const REVOKE_URL: &str = "https://oauth2.googleapis.com/revoke";
 const UPLOAD_URL: &str = "https://www.googleapis.com/upload/youtube/v3/videos";
 const THUMB_URL: &str = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set";
+const CHANNEL_URL: &str = "https://www.googleapis.com/youtube/v3/channels?part=statistics&mine=true";
 const COMMENT_URL: &str = "https://www.googleapis.com/youtube/v3/commentThreads?part=snippet";
 /// Múltiplo de 256 KiB, como pide YouTube.
 const CHUNK: u64 = 8 * 1024 * 1024;
@@ -340,6 +341,21 @@ impl YouTube {
             bail!("{}", explain(&v));
         }
         Ok(())
+    }
+
+    /// Suscriptores del canal conectado (para el cartelito del video).
+    pub async fn subscriber_count(&mut self) -> Result<u64> {
+        let auth = self.bearer().await?;
+        let resp = self.http.get(CHANNEL_URL).header("Authorization", auth).send().await?;
+        let ok = resp.status().is_success();
+        let v: Value = resp.json().await?;
+        if !ok {
+            bail!("{}", explain(&v));
+        }
+        v.pointer("/items/0/statistics/subscriberCount")
+            .and_then(|n| n.as_str())
+            .and_then(|n| n.parse().ok())
+            .ok_or_else(|| anyhow!("YouTube no informó la cantidad de suscriptores"))
     }
 
     /// Publica un comentario en el video. La API no permite fijarlo: se fija a mano en YouTube.

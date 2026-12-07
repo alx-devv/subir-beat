@@ -34,6 +34,10 @@ pub struct Settings {
     pub yt_title: String,
     /// Título todo en minúscula.
     pub yt_title_lower: bool,
+    /// Cartelito animado de suscripción dentro del video (tildado de entrada en cada beat).
+    pub yt_cartelito: bool,
+    /// Últimos suscriptores que informó YouTube; se usa si en el render no se puede consultar.
+    pub yt_subs_ultimo: u64,
     // Mapa de artistas
     pub notion_db_id: String,
     pub yt_description: String,
@@ -74,6 +78,8 @@ impl Default for Settings {
             yt_audited: false,
             yt_title: DEFAULT_TITLE.into(),
             yt_title_lower: true,
+            yt_cartelito: true,
+            yt_subs_ultimo: 246,
             notion_db_id: "4b320e67-6e02-472b-9fe0-b63904794a12".into(),
             yt_description: DEFAULT_DESCRIPTION.into(),
             yt_comment: DEFAULT_COMMENT.into(),

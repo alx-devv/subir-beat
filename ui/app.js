@@ -200,6 +200,7 @@ function readInput() {
   return {
     yt_idioma: idioma.idioma,
     yt_idioma_modo: idioma.modo,
+    cartelito: $("#f-cartelito").checked,
     name: $("#f-name").value.trim(),
     bpm: parseInt($("#f-bpm").value, 10) || 0,
     key: $("#f-key").value,
@@ -350,6 +351,7 @@ function writeInput(d) {
   $("#f-key").value = d.key || "";
   $("#f-artist").value = d.artist || "";
   $("#f-idioma").value = d.yt_idioma_modo || "auto";
+  $("#f-cartelito").checked = d.cartelito ?? (state.settings?.yt_cartelito ?? true);
   state.chips = { genero: d.generos || [], mood: d.moods || [], instr: d.instruments || [] };
   const w = defaultWhen();
   $("#f-date").value = d.yt_date || w.date;

@@ -77,8 +77,17 @@ pub async fn duration_secs(input: &Path) -> Result<f64> {
 }
 
 /// Ejecuta ffmpeg informando el avance (0..1) en base a `total` segundos.
-async fn run(args: Vec<String>, total: f64, mut on_progress: impl FnMut(f64)) -> Result<()> {
-    let mut child = command()
+async fn run(args: Vec<String>, total: f64, on_progress: impl FnMut(f64)) -> Result<()> {
+    run_in(args, total, None, on_progress).await
+}
+
+/// Igual que `run`, parado en una carpeta (así el filtro usa nombres de archivo sin rutas de Windows).
+async fn run_in(args: Vec<String>, total: f64, cwd: Option<&Path>, mut on_progress: impl FnMut(f64)) -> Result<()> {
+    let mut cmd = command();
+    if let Some(d) = cwd {
+        cmd.current_dir(d);
+    }
+    let mut child = cmd
         .args(["-hide_banner", "-y", "-loglevel", "error", "-progress", "pipe:1", "-nostats"])
         .args(&args)
         .stdout(Stdio::piped())
@@ -113,13 +122,106 @@ async fn run(args: Vec<String>, total: f64, mut on_progress: impl FnMut(f64)) ->
     Ok(())
 }
 
+// ---------- Cartelito de suscripción ----------
+
+/// Animación con transparencia (760x200, 30 fps, 8 s) y la fuente del contador, dentro del programa.
+const CARTELITO_MOV: &[u8] = include_bytes!("../assets/cartelito.mov");
+const CARTELITO_FUENTE: &[u8] = include_bytes!("../assets/Roboto.ttf");
+/// Primera aparición, cada cuánto se repite y cuánto dura (segundos).
+pub const CARTELITO_PRIMERO: f64 = 15.0;
+pub const CARTELITO_CADA: f64 = 60.0;
+pub const CARTELITO_DURA: f64 = 8.0;
+const CARTELITO_MAX: usize = 24;
+
+/// Segundos del video en que empieza cada aparición (la última tiene que entrar completa).
+pub fn cartelito_inicios(dur: f64) -> Vec<f64> {
+    (0..CARTELITO_MAX)
+        .map(|i| CARTELITO_PRIMERO + CARTELITO_CADA * i as f64)
+        .take_while(|s| s + CARTELITO_DURA <= dur)
+        .collect()
+}
+
+/// "246 subscribers", "1.2K subscribers"... como lo escribe YouTube.
+pub fn subs_texto(n: u64) -> String {
+    let corto = |v: f64, dec: usize, suf: &str| {
+        let f = 10f64.powi(dec as i32);
+        let t = format!("{:.*}", dec, (v * f).floor() / f);
+        let t = if t.contains('.') { t.trim_end_matches('0').trim_end_matches('.').to_string() } else { t };
+        format!("{t}{suf}")
+    };
+    let num = match n {
+        0..=999 => n.to_string(),
+        1_000..=9_999 => corto(n as f64 / 1e3, 2, "K"),
+        10_000..=99_999 => corto(n as f64 / 1e3, 1, "K"),
+        100_000..=999_999 => corto(n as f64 / 1e3, 0, "K"),
+        _ => corto(n as f64 / 1e6, 2, "M"),
+    };
+    if n == 1 { format!("{num} subscriber") } else { format!("{num} subscribers") }
+}
+
+/// Carpeta temporal con la animación y la fuente (ffmpeg corre parado ahí).
+fn cartelito_carpeta() -> Result<PathBuf> {
+    let d = std::env::temp_dir().join("subir-beat-cartelito");
+    std::fs::create_dir_all(&d)?;
+    for (nombre, bytes) in [("cartelito.mov", CARTELITO_MOV), ("Roboto.ttf", CARTELITO_FUENTE)] {
+        let p = d.join(nombre);
+        if std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0) != bytes.len() as u64 {
+            std::fs::write(&p, bytes)?;
+        }
+    }
+    Ok(d)
+}
+
+/// Un contador dibujado sobre la animación; sigue los mismos movimientos (entrada, cambio y salida).
+fn contador(texto: &str, dy: &str, alfa: &str) -> String {
+    let entra = "clip((t-1.85)/0.45,0,1)";
+    let sale = "pow(clip((t-6.6)/0.7,0,1),3)";
+    let k = format!("(1-0.08*{sale})");
+    let x = format!("380+(264-24*pow(1-{entra},3)-380)*{k}");
+    let y = format!("100+(104+({dy})-100)*{k}+10*{sale}");
+    let a = alfa.replace("ENTRA", entra).replace("SALE", sale);
+    format!("drawtext=fontfile=Roboto.ttf:text='{texto}':fontsize=13:fontcolor=0x606060:x='{x}':y='{y}':alpha='{a}'")
+}
+
+/// Cadena completa: la base (`[0:v]` ya armado como `base`) más una animación por cada aparición.
+/// Las animaciones son las entradas 2, 3, 4... (la 0 es la visual y la 1 el audio).
+fn cartelito_filtro(base: &str, inicios: &[f64], subs: u64) -> String {
+    let sc = 3.05;
+    let sale_viejo = format!("clip((t-{:.2})/0.14,0,1)", sc + 0.08);
+    let entra_nuevo = format!("clip((t-{:.2})/0.20,0,1)", sc + 0.22);
+    let viejo = contador(
+        &subs_texto(subs),
+        &format!("-14*(1-pow(1-{sale_viejo},3))"),
+        &format!("ENTRA*(1-{sale_viejo})*(1-SALE)"),
+    );
+    let nuevo = contador(
+        &subs_texto(subs + 1),
+        &format!("14*pow(1-{entra_nuevo},3)"),
+        &format!("{entra_nuevo}*(1-SALE)"),
+    );
+    let mut partes = vec![format!("[0:v]{base}[b0]")];
+    let mut ultimo = "b0".to_string();
+    for (i, s) in inicios.iter().enumerate() {
+        partes.push(format!("[{}:v]format=rgba,{viejo},{nuevo},setpts=PTS+{s}/TB[o{i}]", i + 2));
+        partes.push(format!(
+            "[{ultimo}][o{i}]overlay=x=(W-w)/2:y=H-h-10:eof_action=pass:format=auto[b{}]",
+            i + 1
+        ));
+        ultimo = format!("b{}", i + 1);
+    }
+    partes.push(format!("[{ultimo}]format=yuv420p[v]"));
+    partes.join(";")
+}
+
 const SQUARE: &str = "scale=1080:1080:force_original_aspect_ratio=increase,crop=1080:1080,setsar=1";
 
 /// Video 1920x1080: visual cuadrado de 1080 al centro, franjas negras, loop hasta el final del audio.
+/// Con `cartelito` (cantidad de suscriptores) suma la animación de suscripción, que obliga a 30 fps.
 pub async fn render_youtube(
     visual: &Path,
     audio: &Path,
     out: &Path,
+    cartelito: Option<u64>,
     on_progress: impl FnMut(f64),
 ) -> Result<()> {
     let dur = duration_secs(audio).await?;
@@ -127,6 +229,36 @@ pub async fn render_youtube(
     let mut a: Vec<String> = Vec::new();
     let s = |x: &str| x.to_string();
     let pad = "pad=1920:1080:420:0:black,format=yuv420p";
+    let inicios = if cartelito.is_some() { cartelito_inicios(dur) } else { Vec::new() };
+    if let (Some(subs), false) = (cartelito, inicios.is_empty()) {
+        let carpeta = cartelito_carpeta()?;
+        match kind {
+            VisualKind::Image => a.extend([s("-loop"), s("1"), s("-framerate"), s("30"), s("-i")]),
+            VisualKind::Gif | VisualKind::Video => a.extend([s("-stream_loop"), s("-1"), s("-i")]),
+        }
+        a.push(visual.to_string_lossy().into());
+        a.push(s("-i"));
+        a.push(audio.to_string_lossy().into());
+        for _ in &inicios {
+            a.extend([s("-i"), s("cartelito.mov")]);
+        }
+        let base = match kind {
+            VisualKind::Image => format!("{SQUARE},{pad}"),
+            _ => format!("fps=30,{SQUARE},{pad}"),
+        };
+        a.extend([
+            s("-filter_complex"),
+            cartelito_filtro(&base, &inicios, subs),
+            s("-map"), s("[v]"), s("-map"), s("1:a:0"),
+            s("-c:v"), s("libx264"), s("-preset"), s("veryfast"),
+            s("-crf"), s("20"), s("-r"), s("30"), s("-g"), s("60"),
+            s("-c:a"), s("aac"), s("-b:a"), s("320k"), s("-ar"), s("48000"),
+            s("-t"), format!("{dur:.3}"),
+            s("-movflags"), s("+faststart"),
+        ]);
+        a.push(out.to_string_lossy().into());
+        return run_in(a, dur, Some(&carpeta), on_progress).await;
+    }
     match kind {
         VisualKind::Image => {
             a.extend([s("-loop"), s("1"), s("-framerate"), s("2"), s("-i")]);
@@ -241,6 +373,27 @@ pub async fn prepare_thumbnail(input: &Path, out_dir: &Path) -> Result<(PathBuf,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn apariciones_y_texto_del_contador() {
+        assert!(cartelito_inicios(20.0).is_empty());
+        assert_eq!(cartelito_inicios(23.0), vec![15.0]);
+        assert_eq!(cartelito_inicios(143.0), vec![15.0, 75.0, 135.0]);
+        assert_eq!(cartelito_inicios(142.9), vec![15.0, 75.0]);
+        assert_eq!(subs_texto(246), "246 subscribers");
+        assert_eq!(subs_texto(1), "1 subscriber");
+        assert_eq!(subs_texto(1230), "1.23K subscribers");
+        assert_eq!(subs_texto(1200), "1.2K subscribers");
+        assert_eq!(subs_texto(12_340), "12.3K subscribers");
+        assert_eq!(subs_texto(123_000), "123K subscribers");
+        assert_eq!(subs_texto(1_234_567), "1.23M subscribers");
+        let f = cartelito_filtro("scale=1:1", &[15.0, 75.0], 246);
+        assert!(f.starts_with("[0:v]scale=1:1[b0];[2:v]format=rgba,drawtext"));
+        assert!(f.contains("[b1][o1]overlay") && f.ends_with("[b2]format=yuv420p[v]"));
+        assert!(f.contains("246 subscribers") && f.contains("247 subscribers"));
+        assert!(f.contains("setpts=PTS+75/TB"));
+    }
+
     // Correr con: MEDIA_TEST_DIR=/ruta cargo test media -- --nocapture
     #[tokio::test]
     async fn render_real() {
@@ -249,9 +402,10 @@ mod tests {
         let audio = d.join("beat.mp3");
         for (v, out) in [("cover.jpg", "o_img.mp4"), ("clip.mp4", "o_vid.mp4"), ("anim.gif", "o_gif.mp4")] {
             let t = std::time::Instant::now();
-            render_youtube(&d.join(v), &audio, &d.join(out), |_| {}).await.unwrap();
+            render_youtube(&d.join(v), &audio, &d.join(out), None, |_| {}).await.unwrap();
             println!("{out}: {:?}", t.elapsed());
         }
+        render_youtube(&d.join("cover.jpg"), &audio, &d.join("o_cartelito.mp4"), Some(246), |_| {}).await.unwrap();
         render_web_gif(&d.join("clip.mp4"), &d.join("web.gif"), 600, 15, 8, |_| {}).await.unwrap();
         let (p, note) = prepare_thumbnail(&d.join("thumb.png"), &d).await.unwrap();
         println!("thumb {p:?} {note:?}");
